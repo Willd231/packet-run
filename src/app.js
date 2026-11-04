@@ -27,6 +27,7 @@ const letters = arr => arr.map(i => L[i]).join(', ');
 /* ---------- State: S.g = global (XP, streaks, quests, mode), S.ex[id] = one exam's progress ---------- */
 const LS = 'packet-run-v4', LS_OLD = 'netplus-packet-run-v1';
 const E = () => EXAMS[S.g.cur];
+const SUB = e => e.style === 'afoqt' || e.style === 'asvab'; // subtest-based exams, not objective-based
 const X = () => S.ex[S.g.cur];
 function snapDom(x, id) { const o = {}; for (const k in EXAMS[id].domains) o[k] = x.dom[k].m; return o; }
 function readyOf(id, x) { const ex = EXAMS[id]; let v = 0; for (const k in ex.domains) v += ex.domains[k].w * x.dom[k].m; return v; }
@@ -69,7 +70,7 @@ function normX(id, s) {
   }
   if (!o.cal || typeof o.cal !== 'object') o.cal = {sure: 0, right: 0};
   if (o.current && !Array.isArray(o.current.sel)) o.current = null;
-  o.queue = o.queue.filter(r => r && (r.src || r.id)).map(r => r.src ? r : {src: r.id, due: r.due, t: (ex.bank.find(b => b.id === r.id) || {}).t, fam: ex.famById[r.id] || null});
+  o.queue = o.queue.filter(r => r && (r.src || r.id)).map(r => r.src ? r : {src: r.id, due: r.due, t: null, fam: ex.famById[r.id] || null});
   return o;
 }
 function normG(s) { const f = freshG(); if (!s || typeof s !== 'object') return f; const o = Object.assign(f, s, {v: 4}); if (!o.quests || typeof o.quests !== 'object') o.quests = f.quests; if (o.cur && !EXAMS[o.cur]) o.cur = null; if (!Array.isArray(o.rewards)) o.rewards = []; if (typeof o.freezes !== 'number') o.freezes = 1; return o; }
@@ -111,11 +112,35 @@ function save() {
   }, 900);
 }
 
-let QMAP = {};
+/* ---------- Question banks ----------
+   questions/<exam>.json holds the hand-written starter items plus everything pre-generated offline by
+   scripts/pregen.mjs (new questions and rematch variants). An exam's file loads the first time it's opened;
+   an --inline build embeds the files as <script type="application/json" id="qb-<exam>"> instead. */
+const BANKS = {}, bankLoads = {};
+function loadBank(id) {
+  if (BANKS[id]) return Promise.resolve(BANKS[id]);
+  return bankLoads[id] ||= (async () => {
+    const el = document.getElementById('qb-' + id);
+    let data;
+    if (el) data = JSON.parse(el.textContent);
+    else {
+      const r = await fetch(`questions/${id}.json` + (QB_VER[id] ? '?v=' + QB_VER[id] : ''));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      data = await r.json();
+    }
+    const qs = Array.isArray(data) ? data : data?.questions;
+    if (!Array.isArray(qs) || !qs.length) throw new Error('empty bank');
+    return (BANKS[id] = qs);
+  })().catch(err => { delete bankLoads[id]; throw err; });
+}
+
+let QMAP = {}, VARS = {};
 function rebuild() {
-  QMAP = {}; if (!S.g.cur) return;
-  for (const q of E().bank) QMAP[q.id] = q;
-  for (const q of X().gen) QMAP[q.id] = q;
+  QMAP = {}; VARS = {}; if (!S.g.cur) return;
+  // VARS[srcId] = pre-written rematch variants of that question.
+  const add = q => { QMAP[q.id] = q; if (q.variant && q.src) (VARS[q.src] ||= []).push(q); };
+  for (const q of BANKS[S.g.cur] || []) add(q);
+  for (const q of X().gen) add(q);
   if (X().current?.inst) QMAP[X().current.inst.id] = X().current.inst;
 }
 rebuild();
@@ -126,14 +151,19 @@ const famFor = q => q.param || E().famById[q.id] || null;
 const famPick = t => E().fams[t] ? pickOne(E().fams[t]) : null;
 function instFam(fam) {
   if (!fam || !GEN[fam]) return null;
-  for (let i = 0; i < 12; i++) { const q = GEN[fam](); if (q) return Object.assign(q, E().famMeta[fam] || {}); }
+  const n = E().nOpts;
+  for (let i = 0; i < 12; i++) {
+    const q = GEN[fam]();
+    if (!q) continue;
+    if (n && q.o.length > n && q.a === 0) { q.o = q.o.slice(0, n); q.w = q.w.slice(0, n); }
+    return Object.assign(q, E().famMeta[fam] || {});
+  }
   return null;
 }
 
 /* ---------- AI (Claude via sample) ---------- */
 let sample = null, ai = 'pending';
-let genBusy = false, genMsg = '';
-const varPending = new Set(), grading = new Set();
+const grading = new Set();
 const HARD = ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'];
 function aiErr(e) {
   const code = e && e.code;
@@ -261,10 +291,10 @@ function pickNext() {
   const x = X(), N = x.total, lastT = lastHist()?.t;
   for (let i = 0; i < x.queue.length; i++) {
     const r = x.queue[i]; if (r.due > N) continue;
-    const v = x.gen.find(g => g.src === r.src && !x.seen[g.id]);
-    if (v) { x.queue.splice(i, 1); return {id: v.id, kind: 'rematch'}; }
-    if (varPending.has(r.src) && (r.waits || 0) < 3) { r.waits = (r.waits || 0) + 1; r.due = N + 1; continue; }
     x.queue.splice(i, 1); i--;
+    if (!r.t) r.t = Q(r.src)?.t;
+    const v = (VARS[r.src] || []).filter(g => !x.seen[g.id]);
+    if (v.length) return {id: pickOne(v).id, kind: 'rematch'};
     const inst = instFam(r.fam || famPick(r.t));
     if (inst) return {inst, kind: 'rematch'};
     const sib = Object.values(QMAP).filter(q => q.t === r.t && !x.seen[q.id] && q.id !== r.src && !q.variant);
@@ -290,13 +320,6 @@ function pickNext() {
   }
   return {id: best.id, kind: 'new'};
 }
-function maybeGenerate() {
-  if (ai !== 'on' || genBusy) return;
-  const weak = weakTopics(3).filter(t => t !== 'tr');
-  const pool = Object.values(QMAP).filter(q => !X().seen[q.id] && !q.variant && !q.param);
-  // Keep the unseen pool stocked so a small starter bank never forces a repeat.
-  if (pool.filter(q => weak.includes(q.t)).length < 3 || pool.length < 10) generate(weak.slice(0, 2), 5);
-}
 
 let tick = 0, autoNext = 0;
 function stopTimers() { clearInterval(tick); tick = 0; clearTimeout(autoNext); autoNext = 0; }
@@ -309,7 +332,6 @@ function startQuestion() {
     mode: S.g.mode, limit: limitFor(q), started: Date.now()};
   X().phase = 'q';
   save(); render();
-  maybeGenerate();
 }
 
 let liveItem = null;
@@ -363,7 +385,6 @@ function queueRematch(q, c, delay) {
   if (x.queue.some(r => r.src === root)) return;
   const fam = famFor(q);
   x.queue.push({src: root, t: q.t, fam, due: x.total + delay});
-  if (!fam) makeVariant(q, c);
 }
 
 function applyGrade(c, item, g) {
@@ -394,7 +415,7 @@ async function grade(c, item) {
   const opts = c.order.map((orig, i) => `${L[i]}. ${q.o[orig]}`).join('\n');
   const prompt = `You grade a ${examLine()} candidate's REASONING, not just their pick. The goal is real understanding that transfers to unfamiliar exam items.
 
-QUESTION (${E().style === 'afoqt' ? 'subtest' : 'objective'} ${q.obj}):
+QUESTION (${SUB(E()) ? 'subtest' : 'objective'} ${q.obj}):
 ${q.q}
 ${q.x ? 'EXHIBIT:\n' + q.x + '\n' : ''}OPTIONS:
 ${opts}
@@ -418,112 +439,6 @@ Reply with only JSON: {"score":0,"feedback":"2-3 short sentences in second perso
     grading.delete(c.id);
     applyGrade(c, item, {score: clamp(score, 0, 3), fb: String(r.feedback || '').slice(0, 900), mis: String(r.misconception || '').slice(0, 60)});
   } catch (e) { grading.delete(c.id); c.gradeErr = aiErr(e) || ''; paintCoach(); }
-}
-
-function styleRules() {
-  const e = E(), topics = Object.keys(e.topics).filter(t => t !== 'tr').join(', ');
-  const doms = Object.entries(e.domains).map(([k, d]) => `${k} ${d.n}`).join('; ');
-  if (e.style === 'afoqt') return `Match the AFOQT Form T item formats exactly, by subtest:
-- VA (verbal analogies): "WORD is to WORD as WORD is to" with five single-word options, or "WORD is to WORD as" with five "x is to y" pairs.
-- WK (word knowledge): "WORD most nearly means" with five single-word or short options; include sound-alike traps.
-- AR (arithmetic reasoning): short word problems (rates, percents, ratios, averages, work, fuel) with numeric options.
-- MK (math knowledge): algebra, exponents, geometry, factoring with numeric or expression options.
-- RC (reading comprehension): put an original 90-150 word passage in "x", then ask what is stated, implied or the main idea.
-- SJ (situational judgment): realistic junior-officer leadership scenarios; ask for the MOST effective response, keyed to Air Force leadership values.
-- PS (physical science): high-school physics, chemistry, earth science. AI (aviation information): aircraft controls, aerodynamics, airfield and flight basics.
-- Every item has EXACTLY five options and one correct index in "a". Options are parallel and similar in length. No "all of the above".
-- "e" explains the method in 1-3 sentences; "w" has one short phrase per option ("" for the correct one).
-- Domain numbers: ${doms}. "obj" is the subtest code (VA, AR, WK, MK, RC, SJ, PS, AI). Topic key "t" must be one of: ${topics}.`;
-  const vendorStyle = e.style === 'cisco'
-    ? `- Cisco style: concise stems that often begin "Refer to the exhibit." with IOS CLI output, configs or topology described in text; ask "What is the cause?", "Which command...?", "Which configuration...?".`
-    : `- CompTIA style: third-person stems ("A network technician...", "An administrator...", "A security analyst..."), ending with "Which of the following is the MOST likely cause?", "...should the analyst do FIRST/NEXT?", "...BEST...".`;
-  return `Match the real ${e.name} ${e.code} exam:
-${vendorStyle}
-- Options are SHORT, parallel phrases of similar length. Never put the explanation inside an option.
-- All distractors come from the same concept family and are what a half-understanding would pick. No joke or obviously irrelevant options.
-- No giveaways: the stem must not repeat a key word from the correct option, and the answer must require reasoning from symptoms or an exhibit. Include one realistic red-herring detail.
-- At least half include an exhibit in "x": realistic command output, logs, configs, scan results or tables (plain text with newlines). Otherwise "x" is "".
-- At most one question per batch may be a "Choose two." item: end the stem with "(Choose two.)", give 5 options, and set "a" to an array of two indices. All others have 4 options and a single index in "a".
-- Vary which index is correct. "e" explains the mechanism in 2-3 sentences. "w" has one sentence per option on why it's wrong ("" for correct ones).
-- Domain numbers: ${doms}. "obj" is the exam objective (like "4.2"). Topic key "t" must be one of: ${topics}.`;
-}
-
-function validGen(o) {
-  const e = E();
-  if (!o || typeof o !== 'object') return null;
-  const d = Number(o.d); if (!e.domains[d]) return null;
-  if (typeof o.q !== 'string' || o.q.length < 12) return null;
-  if (!Array.isArray(o.o) || o.o.some(s => typeof s !== 'string' || !s.trim())) return null;
-  const multi = Array.isArray(o.a);
-  if (e.style === 'afoqt' ? (multi || o.o.length !== 5) : o.o.length !== (multi ? 5 : 4)) return null;
-  const aa = (multi ? o.a : [o.a]).map(Number);
-  if (aa.some(v => !Number.isInteger(v) || v < 0 || v >= o.o.length) || new Set(aa).size !== aa.length || (multi && aa.length !== 2)) return null;
-  const lens = o.o.map(s => s.length), maxWrong = Math.max(...lens.filter((_, i) => !aa.includes(i)));
-  if (aa.some(i => lens[i] > maxWrong * 1.35 + 6)) return null;
-  const t = e.topics[o.t] ? o.t : Object.keys(e.topics)[0];
-  const w = Array.isArray(o.w) ? o.w.slice(0, o.o.length).map(s => String(s || '')) : [];
-  while (w.length < o.o.length) w.push('');
-  for (const i of aa) w[i] = '';
-  return {id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d, obj: String(o.obj || (d + '.x')).slice(0, 8), t,
-    q: o.q.slice(0, 900), x: typeof o.x === 'string' ? o.x.slice(0, 1600) : '', o: o.o.map(s => s.slice(0, 300)), a: multi ? aa : aa[0], e: String(o.e || '').slice(0, 900), w, gen: true, sv: BANK_V};
-}
-
-async function makeVariant(q, c) {
-  const root = q.src || q.id, examId = S.g.cur;
-  if (ai !== 'on' || !sample || varPending.has(root)) return;
-  varPending.add(root); renderRail();
-  const picked = c.sel.map(i => q.o[c.order[i]]).join(' + ') || '(ran out of time)';
-  const right = ans(q).map(i => q.o[i]).join(' + ');
-  const prompt = `Write a REMATCH for a ${examLine()} question that a candidate just ${c.ok ? 'answered correctly by guessing' : 'missed'}. They have seen the original and its answer, so the rematch must force them to work the concept through again instead of recognizing it.
-
-ORIGINAL QUESTION (${q.obj}):
-${q.q}
-${q.x ? 'ORIGINAL EXHIBIT:\n' + q.x + '\n' : ''}ORIGINAL OPTIONS: ${q.o.join(' | ')}
-ORIGINAL CORRECT ANSWER: ${right}
-EXPLANATION: ${q.e}
-THEY PICKED: ${picked}
-THEIR REASONING: ${c.why || '(none written)'}${c.grade?.mis ? '\nLOGGED MISCONCEPTION: ' + c.grade.mis : ''}
-
-Write ONE new question on the same concept and the same misconception:
-- New scenario: different names, numbers, addresses, wording, and a freshly written exhibit or passage if the original had one.
-- Change the facts so the reasoning has to be redone. Prefer a version where the same rule applied to the new facts makes a DIFFERENT option correct, and where the answer they picked (or its equivalent) is a tempting wrong choice.
-- Do not copy any sentence or option text from the original.
-${styleRules()}
-Reply with only one JSON object shaped exactly like:
-{"d":${q.d},"obj":"${q.obj}","t":"${q.t}","q":"...","x":"","o":[${E().style === 'afoqt' ? '"...","...","...","...","..."' : '"...","...","...","..."'}],"a":1,"e":"...","w":[...]}`;
-  try {
-    const v = validGen(await sample.json(prompt, {cache: false}));
-    if (v && v.q !== q.q && S.g.cur === examId) { Object.assign(v, {src: root, variant: true, t: q.t, d: q.d, obj: q.obj}); X().gen.push(v); rebuild(); save(); }
-  } catch (e) { aiErr(e); }
-  finally { varPending.delete(root); renderRail(); }
-}
-
-async function generate(topics, n) {
-  if (ai !== 'on' || genBusy || !sample || !topics.length) return;
-  const examId = S.g.cur, e = E();
-  genBusy = true; genMsg = `Writing ${n} fresh ${e.name} questions on ${topics.map(t => e.topics[t].l).join(' & ')}…`; renderRail();
-  const mis = X().hist.filter(h => h.mis).slice(-8).map(h => h.mis).join('; ') || 'none recorded yet';
-  const avoid = Object.values(QMAP).filter(q => topics.includes(q.t)).map(q => '- ' + q.q.slice(0, 90)).slice(-25).join('\n');
-  const prompt = `Write ${n} original ${examLine()} practice questions that read exactly like the real exam, for a candidate who is weak in: ${topics.map(t => e.topics[t].l + ' (topic key "' + t + '")').join(', ')}.
-Their recent misconceptions: ${mis}.
-
-${styleRules()}
-Don't repeat these existing stems:
-${avoid}
-
-Reply with only a JSON array of ${n} objects shaped exactly like:
-{"d":1,"obj":"...","t":"${topics[0]}","q":"...","x":"","o":[...],"a":0,"e":"...","w":[...]}`;
-  try {
-    const arr = await sample.json(prompt, {cache: false});
-    if (S.g.cur !== examId) return;
-    const good = (Array.isArray(arr) ? arr : []).map(validGen).filter(Boolean);
-    if (good.length) {
-      const x = X(); x.gen.push(...good);
-      if (x.gen.length > 80) x.gen = x.gen.filter(g => !x.seen[g.id]).concat(x.gen.filter(g => x.seen[g.id]).slice(-20)).slice(-80);
-      rebuild(); save(); genMsg = `+${good.length} fresh ${e.name} questions added`;
-    } else genMsg = "Claude's batch didn't pass validation. The bank still has plenty.";
-  } catch (err) { genMsg = aiErr(err) || ''; }
-  finally { genBusy = false; renderRail(); }
 }
 
 /* ---------- Effects ---------- */
@@ -612,7 +527,7 @@ function renderRail() {
   const id = S.g.cur, e = E(), x = X();
   const cables = Object.keys(e.domains).map(k => `
     <div class="cable">
-      <div class="lab"><b style="color:var(--d${k})">${e.style === 'afoqt' ? '' : k + '.0 '}${esc(e.domains[k].s)}</b><span>${pct(x.dom[k].m)}% · ${Math.round(e.domains[k].w * 100)}%</span></div>
+      <div class="lab"><b style="color:var(--d${k})">${SUB(e) ? '' : k + '.0 '}${esc(e.domains[k].s)}</b><span>${pct(x.dom[k].m)}% · ${Math.round(e.domains[k].w * 100)}%</span></div>
       <div class="bar"><i style="width:${pct(x.dom[k].m)}%;background:linear-gradient(90deg,color-mix(in srgb,var(--d${k}) 55%,transparent),var(--d${k}))"></i></div>
     </div>`).join('');
   const comps = e.composites ? `<div class="comps">${Object.entries(e.composites).map(([n, ds]) => `<span>${n} <b>${pct(ds.reduce((a, k) => a + x.dom[k].m, 0) / ds.length)}%</b></span>`).join('')}</div>` : '';
@@ -629,7 +544,7 @@ function renderRail() {
       <div class="cal">Calibration: ${esc(sureRate)}</div>
     </div>
     <div class="panel">
-      <h3><span>${e.style === 'afoqt' ? 'Subtests' : 'Domains'}</span><span>mastery · weight</span></h3>
+      <h3><span>${SUB(e) ? 'Subtests' : 'Domains'}</span><span>mastery · weight</span></h3>
       <div class="cables" style="${e.scale.pass ? `--tick:${((e.scale.pass - e.scale.min) / (e.scale.max - e.scale.min) * 100).toFixed(1)}%` : '--tickop:0'}">${cables}</div>
     </div>
     <div class="panel">
@@ -637,11 +552,16 @@ function renderRail() {
       <div class="pips">${pips}</div>
       <div class="legend"><span><i style="background:var(--ok)"></i>solid</span><span><i style="background:var(--luck)"></i>lucky guess</span><span><i style="background:var(--bad)"></i>missed</span></div>
       <div class="focus" title="Weakest topics right now; questions are weighted toward these">${focus}</div>
-      <div class="pace">Blitz pace <b>×${x.pace.toFixed(2)}</b> · ${e.style === 'afoqt' ? 'of each subtest\'s real time per item' : `${Math.round(e.pace * x.pace)}s per item (exam pace ${e.pace}s)`}</div>
+      <div class="pace">Blitz pace <b>×${x.pace.toFixed(2)}</b> · ${SUB(e) ? 'of each subtest\'s real time per item' : `${Math.round(e.pace * x.pace)}s per item (exam pace ${e.pace}s)`}</div>
     </div>
     ${rewardsHtml()}
     ${questsHtml()}
     ${sysHtml()}`;
+}
+function bankStats() {
+  const x = X(); let n = 0, unseen = 0;
+  for (const q of Object.values(QMAP)) { if (q.variant || q.param) continue; n++; if (!x.seen[q.id]) unseen++; }
+  return `${unseen} of ${n} questions unseen`;
 }
 function sysHtml() {
   const x = S.g.cur ? X() : null;
@@ -649,8 +569,8 @@ function sysHtml() {
     : HOSTED ? 'Claude grading is off: set ANTHROPIC_API_KEY on your host (see README)' : 'Self-check mode (Claude grading unavailable here)';
   return `<div class="panel sys">
       <div><span class="dot ${ai === 'on' ? 'on' : ai === 'pending' ? 'wait' : ''}"></span>${esc(aiTxt)}</div>
-      ${genMsg ? `<div><span class="dot ${genBusy ? 'wait' : 'on'}"></span>${esc(genMsg)}</div>` : ''}
-      ${x ? `<div><span class="dot ${x.queue.length ? 'wait' : ''}"></span>${x.queue.length} rematch${x.queue.length === 1 ? '' : 'es'} queued${varPending.size ? ` · Claude is writing ${varPending.size}` : ''}</div>
+      ${x && BANKS[S.g.cur] ? `<div><span class="dot on"></span>${bankStats()}</div>` : ''}
+      ${x ? `<div><span class="dot ${x.queue.length ? 'wait' : ''}"></span>${x.queue.length} rematch${x.queue.length === 1 ? '' : 'es'} queued</div>
       <div>${x.total} answered · ${x.total ? pct(x.correct / x.total) : 0}% correct · best streak ${S.g.best}</div>` : ''}
       ${ai === 'code' ? '<form class="radd acode" id="acode"><input id="acodein" type="password" placeholder="Access code" aria-label="Access code" autocomplete="current-password"><button class="btn small" type="submit">Unlock</button></form>' : ''}
       ${HOSTED ? '<div class="row"><button class="btn ghost small" id="exportp">Export progress</button><label class="btn ghost small" for="importp">Import progress</label><input type="file" id="importp" accept="application/json,.json" hidden></div>' : ''}
@@ -663,7 +583,7 @@ function setDomainColor(d) { $('#stage').style.setProperty('--dc', `var(--d${d})
 function metaHtml(q, c) {
   const e = E();
   return `<div class="meta">
-    <span class="tag">${e.style === 'afoqt' ? '' : 'Obj '}${esc(q.obj)}</span><span>${esc(e.domains[q.d]?.s || '')}</span>${e.style === 'afoqt' ? '' : `<span>· ${esc(e.topics[q.t]?.l || q.t)}</span>`}
+    <span class="tag">${SUB(e) ? '' : 'Obj '}${esc(q.obj)}</span><span>${esc(e.domains[q.d]?.s || '')}</span>${SUB(e) ? '' : `<span>· ${esc(e.topics[q.t]?.l || q.t)}</span>`}
     ${need(q) > 1 ? `<span class="badge multi">Choose ${NUMW[need(q)]}</span>` : ''}${c.kind === 'rematch' ? '<span class="badge rev" title="Same concept as a question you missed or guessed, with new facts">Rematch</span>' : ''}${q.param ? '<span class="badge gen" title="Generated with new numbers every time">Fresh numbers</span>' : (q.gen && !q.variant ? '<span class="badge gen">Fresh from Claude</span>' : '')}
     ${c.mode === 'blitz' ? '<span class="badge blitz">Blitz</span>' : ''}
     <span class="sp"></span><span>Q ${Math.min(X().round.items.length + (c.done ? 0 : 1), ROUND)}/${ROUND}</span>
@@ -672,8 +592,19 @@ function metaHtml(q, c) {
 function questionHtml(q) { return `<p class="qtext">${fmt(q.q)}</p>${q.x ? `<div class="exwrap"><pre class="ex">${esc(q.x)}</pre></div>` : ''}`; }
 
 function render() { renderHud(); renderRail(); renderStage(); }
+function renderLoading(id) {
+  const stage = $('#stage');
+  stage.innerHTML = `<div class="in"><div class="thinking" id="bankmsg">Loading ${esc(EXAMS[id].name)} questions…</div></div>`;
+  loadBank(id).then(() => { if (S.g.cur === id) { rebuild(); render(); } }).catch(() => {
+    if (S.g.cur !== id) return;
+    stage.innerHTML = `<div class="in"><p class="qtext">Couldn't load the ${esc(EXAMS[id].name)} question bank (questions/${esc(id)}.json).</p>
+      <div class="row"><button class="btn" data-exam="${esc(id)}">Try again</button><button class="btn ghost" id="home">Switch exam</button></div>
+      <p class="hint">Opening index.html straight from disk blocks this file. Serve the folder (e.g. <code>npx serve</code>) or build with <code>python3 build.py --inline</code>.</p></div>`;
+  });
+}
 function renderStage() {
   if (!S.g.cur) return renderHome();
+  if (!BANKS[S.g.cur]) return renderLoading(S.g.cur);
   const x = X();
   if (x.phase === 'debrief') return renderDebrief();
   if (!x.current || !Q(x.current.id)) { startQuestion(); return; }
@@ -842,12 +773,12 @@ function renderHome() {
 }
 function openExam(id) {
   stopTimers();
-  S.g.cur = id; rebuild(); save(); render(); maybeGenerate();
+  S.g.cur = id; rebuild(); save(); render();
 }
 function goHome() { stopTimers(); S.g.cur = null; QMAP = {}; save(); render(); }
 
 /* ---------- Debrief ---------- */
-function openDebrief() { stopTimers(); X().phase = 'debrief'; save(); render(); runCoach(); if (ai === 'on' && !genBusy) generate(weakTopics(3).filter(t => t !== 'tr').slice(0, 2), 5); }
+function openDebrief() { stopTimers(); X().phase = 'debrief'; save(); render(); runCoach(); }
 let coachCtl = null;
 async function runCoach() {
   const x = X();
@@ -921,7 +852,8 @@ function newRound() {
 /* ---------- Events ---------- */
 function pick(i) {
   const x = X(), c = x?.current; if (!c || c.done || x.phase !== 'q') return;
-  const q = Q(c.id), n = need(q);
+  const q = Q(c.id); if (!q) return;
+  const n = need(q);
   if (i >= q.o.length) return;
   if (n === 1) c.sel = [i];
   else if (c.sel.includes(i)) c.sel = c.sel.filter(v => v !== i);
@@ -937,7 +869,7 @@ function setMode(m) {
   if (S.g.mode === m) return;
   S.g.mode = m;
   const c = S.g.cur && X().current;
-  if (c && !c.done) { c.mode = m; c.started = Date.now(); c.limit = limitFor(Q(c.id)); if (m === 'deep') stopTimers(); }
+  if (c && !c.done && Q(c.id)) { c.mode = m; c.started = Date.now(); c.limit = limitFor(Q(c.id)); if (m === 'deep') stopTimers(); }
   save(); render();
 }
 document.addEventListener('click', e => {
@@ -988,7 +920,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'askq' && e.key === 'Enter') { e.preventDefault(); return ask(); }
   if (tag === 'TEXTAREA' || tag === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && S.g.cur) { e.preventDefault(); return goHome(); }
-  if (!S.g.cur) { const n = '1234567'.indexOf(e.key); if (n >= 0 && EXAM_ORDER[n]) { e.preventDefault(); openExam(EXAM_ORDER[n]); } return; }
+  if (!S.g.cur) { const n = '123456789'.indexOf(e.key); if (n >= 0 && EXAM_ORDER[n]) { e.preventDefault(); openExam(EXAM_ORDER[n]); } return; }
   const x = X();
   if (x.phase === 'q' && x.current && !x.current.done) {
     const k = e.key.toLowerCase(), idx = '123456'.indexOf(k) >= 0 ? '123456'.indexOf(k) : 'abcdef'.indexOf(k);
@@ -1026,7 +958,7 @@ render();
   }
   C.use('sample').then(s => {
     sample = s; ai = s ? 'on' : 'off'; renderRail();
-    if (S.g.cur && X().current?.done && X().current.mode !== 'blitz') paintCoach();
+    if (S.g.cur && BANKS[S.g.cur] && X().current?.done && X().current.mode !== 'blitz') paintCoach();
     if (ai === 'on' && S.g.cur && X().phase === 'debrief' && !X().round.coach) runCoach();
   }).catch(() => { ai = 'off'; renderRail(); });
   try {

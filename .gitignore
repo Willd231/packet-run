@@ -1,0 +1,5 @@
+node_modules/
+scripts/.pregen-state.json
+scripts/.pregen-results-*.jsonl
+questions/*.tmp
+.env

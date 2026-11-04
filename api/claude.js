@@ -5,7 +5,8 @@
 //   ANTHROPIC_API_KEY  required. Create one at https://console.anthropic.com (pay-as-you-go).
 //   ACCESS_CODE        strongly recommended. Anyone who finds your URL could otherwise spend your API credit.
 //   MODEL_QUICK        optional, default claude-haiku-5-5   (reasoning grades)
-//   MODEL_DEFAULT      optional, default claude-sonnet-5-5  (new questions, rematches, coaching)
+//   MODEL_DEFAULT      optional, default claude-sonnet-5-5  (round coaching, follow-up questions)
+// Questions and rematches are pre-generated offline (scripts/pregen.mjs), so nothing here writes them.
 
 const MODELS = {
   quick: process.env.MODEL_QUICK || 'claude-haiku-5-5',

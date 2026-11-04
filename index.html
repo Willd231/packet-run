@@ -273,7 +273,6 @@ details.quick p{margin-top:8px}
 .radd input{font:inherit;font-size:13.5px;color:var(--fg);background:var(--bg2);border:1.5px solid var(--line);border-radius:9px;padding:7px 8px;min-width:0}
 .radd input:focus{outline:none;border-color:var(--d5)}
 </style>
-
 </head>
 <body>
 <div class="app">
@@ -288,1014 +287,7 @@ details.quick p{margin-top:8px}
 (() => {
 'use strict';
 const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const BANK_NETPLUS = [
-/* ===== 5.0 Network Troubleshooting ===== */
-{id:'v2-vlan-db',d:5,obj:'5.3',t:'switching',
- q:"Users on VLAN 30 at a remote IDF cannot obtain IP addresses. Users on VLANs 10 and 20 at the same IDF are not affected. The DHCP server is reachable from the core, and the VLAN 30 SVI on the core is up/up. Given the following output from the IDF switch, which of the following is the MOST likely cause?",
- x:`IDF2# show interfaces trunk
-Port      Mode   Encapsulation  Status    Native vlan
-Gi1/0/1   on     802.1q         trunking  1
-
-Port      Vlans allowed on trunk
-Gi1/0/1   1-4094
-
-Port      Vlans allowed and active in management domain
-Gi1/0/1   1,10,20
-
-Port      Vlans in spanning tree forwarding state and not pruned
-Gi1/0/1   1,10,20`,
- o:["The trunk's allowed VLAN list excludes VLAN 30","VLAN 30 does not exist on the IDF switch","The VLAN 30 SVI is missing an IP helper address","The trunk has a native VLAN mismatch"],
- a:1,
- e:"The trunk allows 1-4094, but VLAN 30 isn't 'active in management domain', meaning the VLAN isn't in IDF2's VLAN database. Access ports assigned to a VLAN that doesn't exist go inactive, so those clients never reach DHCP. Create VLAN 30 on IDF2.",
- w:["The allowed list is 1-4094, so VLAN 30 is permitted. Read the second section, not just the first.","","A missing helper would also break only VLAN 30, but the exhibit proves VLAN 30 never makes it onto the trunk at IDF2, so traffic doesn't even reach the SVI.","Native VLAN is 1 here, and a native mismatch wouldn't remove VLAN 30 from the active list."]},
-
-{id:'v2-stp-root',d:5,obj:'5.3',t:'stp',
- q:"After a new access switch was connected to the network, users experienced a brief outage, and traffic between floors now passes through the new switch. The core switch output is shown below. Which of the following should the administrator do to restore and protect the intended topology? (Choose two.)",
- x:`CORE1# show spanning-tree vlan 10
-VLAN0010
-  Spanning tree enabled protocol rstp
-  Root ID    Priority    32778
-             Address     0019.a1b2.0001
-             Cost        4
-             Port        24 (GigabitEthernet1/0/24)
-  Bridge ID  Priority    32778  (priority 32768 sys-id-ext 10)
-             Address     00e0.f7ff.1234`,
- o:["Set the core's bridge priority for VLAN 10 to 4096","Enable root guard on the core's downlink ports","Enable PortFast on the new switch's uplink","Enable BPDU guard on all trunk ports","Increase the STP port cost on the core's Gi1/0/24 uplink"],
- a:[0,1],
- e:"Both switches use the default priority, so the new switch won the election with its lower MAC. Lowering the core's priority makes it root again. Root guard on the core's downlinks blocks any downstream switch that later advertises a superior BPDU.",
- w:["","","PortFast is for edge ports. On an uplink it risks loops and doesn't affect root election.","BPDU guard err-disables any port that receives a BPDU, which would shut down every trunk.","Changing path cost changes which port is preferred, not which switch is root."]},
-
-{id:'v2-duplex',d:5,obj:'5.2',t:'physical',
- q:"A user reports that large file copies to a server are slow, though web browsing is normal. The user's NIC is set to autonegotiate, and the cable was certified at installation. Based on the output, which of the following is the MOST likely cause?",
- x:`SW1# show interfaces status | include Gi0/7
-Gi0/7    Acct-PC-14    connected    10    full    100    10/100/1000BaseTX
-
-SW1# show interfaces gi0/7 | include errors|runts|collision
-     4211 input errors, 3980 CRC, 0 frame, 0 overrun, 0 ignored
-     231 runts, 0 giants, 0 throttles
-     0 output errors, 0 collisions, 0 late collision`,
- o:["Duplex mismatch","Attenuation","Electromagnetic interference","Incorrect cable type"],
- a:0,
- e:"The status shows 'full' and '100' without the 'a-' prefix, so the switch port is hard-coded. The NIC autonegotiates, gets no duplex information, and falls back to half duplex. The full-duplex side logs CRC errors and runts; the half-duplex side would log late collisions.",
- w:["","Attenuation isn't likely on a certified run, and it doesn't explain a hard-coded port talking to an autonegotiating NIC.","EMI can cause CRCs, but the hard-coded speed/duplex against an auto NIC is the more specific explanation.","A wrong cable type usually prevents link or forces a lower speed. The link is up at the configured speed."]},
-
-{id:'v2-optics',d:5,obj:'5.2',t:'physical',
- q:"A technician installs a 10 Gb/s fiber link between two buildings 3 km apart using OS2 patch cords with LC connectors. Both interfaces are administratively up, but the link stays down. Given the output, which of the following is the MOST likely cause?",
- x:`BLDG-A# show inventory | include Te1/1/1
-NAME: "Te1/1/1", DESCR: "SFP-10GBase-SR"
-
-BLDG-B# show inventory | include Te1/1/1
-NAME: "Te1/1/1", DESCR: "SFP-10GBase-LR"
-
-BLDG-A# show interfaces te1/1/1 | include line protocol
-TenGigabitEthernet1/1/1 is down, line protocol is down (notconnect)`,
- o:["Transceiver mismatch","Incorrect fiber polarity","Dirty fiber connectors","Wavelength attenuation"],
- a:0,
- e:"SR optics are 850 nm multimode (about 300-400 m max); LR optics are 1310 nm single-mode. Both ends must use the same optic type, and only LR suits 3 km of OS2. Polarity and cleanliness are the next checks once the optics match.",
- w:["","Reversed polarity also keeps a link down, but the exhibit already shows mismatched optics, a guaranteed failure.","Dirty connectors add loss; they don't explain mixing 850 nm multimode with 1310 nm single-mode optics.","Attenuation is a symptom of distance or damage. The definite fault here is the optic mismatch."]},
-
-{id:'v2-vfl',d:5,obj:'5.5',t:'tools',
- q:"A fiber uplink in a crowded rack is dropping intermittently. A light meter confirms total loss on the link exceeds the budget. The technician suspects one of several short patch cords has a tight bend. Which of the following tools should the technician use NEXT?",
- o:["Visual fault locator","Optical power meter","Fiber cable certifier","Toner probe"],
- a:0,
- e:"The loss is already confirmed. The next job is locating it. A VFL pushes bright red light through the fiber, and it visibly leaks at a tight bend, a break or a bad connector.",
- w:["","That's what the light meter already did. It measures loss but can't show where it is.","A certifier validates a link against a standard. It's overkill for finding which short cord is bent.","A toner traces copper by tone. It doesn't work on glass."]},
-
-{id:'v2-tracert',d:5,obj:'5.5',t:'tools',
- q:"Branch users report that a cloud CRM is slow, while other websites load normally. A technician runs the following command. Where is the latency MOST likely being introduced?",
- x:`C:\\> tracert crm.example.com
-  1     1 ms     1 ms     1 ms  10.40.0.1
-  2     8 ms     7 ms     9 ms  100.64.12.1
-  3    11 ms    10 ms    12 ms  isp-core1.example.net [198.51.100.9]
-  4    12 ms    11 ms    12 ms  ix-atl.example.net [198.51.100.33]
-  5    13 ms    12 ms    14 ms  be-21.carrier.net [203.0.113.6]
-  6   178 ms   181 ms   179 ms  be-40.carrier.net [203.0.113.70]
-  7     *        *        *     Request timed out.
-  8   182 ms   180 ms   183 ms  edge.cloudhost.net [192.0.2.14]
-  9   184 ms   181 ms   182 ms  crm.example.com [192.0.2.80]`,
- o:["Between hops 5 and 6","At hop 7","At hop 9","Between hops 1 and 2"],
- a:0,
- e:"Latency jumps from about 13 ms to about 180 ms at hop 6, and every later hop carries that delay. That's where it's introduced. Hop 7 timing out while hops 8-9 answer just means that router doesn't reply to ICMP.",
- w:["","A router that doesn't answer traceroute probes isn't dropping traffic; hops 8 and 9 respond, so traffic passes through it.","The destination only inherits the delay added at hop 6.","Hop 2 adds about 7 ms, which is normal for the first ISP hop."]},
-
-{id:'v2-scope',d:5,obj:'5.3',t:'dhcp',
- q:"Visitors who connect to the guest Wi-Fi in the afternoon receive 169.254.x.x addresses, while visitors who connected in the morning work normally. The guest network is a /24 with an 8-day lease time and sees about 400 unique devices per week. Which of the following is the MOST likely cause?",
- o:["DHCP scope exhaustion","A rogue DHCP server","DHCP relay misconfiguration","Duplicate IP addresses"],
- a:0,
- e:"A /24 offers at most 253 leases. With 8-day leases and 400 unique devices a week, leases from departed visitors are still held, so late arrivals get no offer and fall back to APIPA. Shorten the lease time (for example, to 1-4 hours) or enlarge the scope.",
- w:["","A rogue server would hand out a wrong but real address, not APIPA.","A relay problem would affect every guest, including morning arrivals.","Duplicate IPs cause conflicts on addressed hosts. They don't produce APIPA."]},
-
-{id:'v2-native',d:5,obj:'5.3',t:'switching',
- q:"An administrator notices that a laptop plugged into an unused port on SW2 received an address from the 10.99.0.0/24 management scope. Unused ports on SW2 are left in VLAN 1. Given the output, which of the following BEST explains this behavior?",
- x:`SW1# show interfaces gi0/1 trunk
-Port     Mode   Encapsulation  Status    Native vlan
-Gi0/1    on     802.1q         trunking  99
-
-SW2# show interfaces gi0/1 trunk
-Port     Mode   Encapsulation  Status    Native vlan
-Gi0/1    on     802.1q         trunking  1`,
- o:["Native VLAN mismatch","VLAN hopping attack","DHCP relay misconfiguration","Trunk pruning"],
- a:0,
- e:"Untagged frames cross a trunk in the native VLAN. SW2 sends the laptop's VLAN 1 traffic untagged, and SW1 places it into its native VLAN 99, so VLAN 1 and VLAN 99 are bridged. Match the native VLAN on both ends and don't leave unused ports in it.",
- w:["","VLAN hopping requires the attacker to craft tags or negotiate a trunk. Here a misconfiguration does it with ordinary frames.","A relay maps a whole subnet to a scope. It doesn't explain VLAN 1 traffic being handed a management address.","Pruning removes VLANs from a trunk. It doesn't remap them."]},
-
-{id:'v2-mask',d:5,obj:'5.3',t:'subnetting',
- q:"A workstation can browse the internet but cannot reach a file server at 172.16.5.20, which is on a different VLAN behind the core router. Other workstations on the same VLAN can reach the server. Given the configuration, which of the following is the MOST likely cause?",
- x:`IPv4 Address. . . . . . : 172.16.4.130
-Subnet Mask . . . . . . : 255.255.254.0
-Default Gateway . . . . : 172.16.4.1
-(Other hosts on this VLAN: 172.16.4.0/24, gateway 172.16.4.1)`,
- o:["Incorrect subnet mask","Incorrect default gateway","An ACL on the core router","Duplicate IP address"],
- a:0,
- e:"With /23 the workstation thinks 172.16.4.0-172.16.5.255 is local, so it ARPs for 172.16.5.20 directly instead of sending traffic to its gateway. Nobody on the local VLAN answers. Internet traffic still works because those destinations are outside the /23. Correct the mask to /24.",
- w:["","The gateway is correct and reachable, which is why internet access works.","Other hosts on the VLAN reach the server through the same router, so an ACL isn't blocking that path.","A duplicate IP causes intermittent issues for all destinations, not just one remote subnet."]},
-
-{id:'v2-cochannel',d:5,obj:'5.4',t:'wireless',
- q:"Users near AP-1 and AP-2 report slow Wi-Fi. A wireless survey produced the following data. AP-1 and AP-2 are mounted 15 m apart and hear each other at -58 dBm. Which of the following is the MOST likely cause of the high retry rates?",
- x:`AP     Band     Channel  Width  Tx power  Clients  Retry rate
-AP-1   2.4 GHz  1        20     17 dBm    31       34 %
-AP-2   2.4 GHz  1        20     17 dBm    28       31 %
-AP-3   2.4 GHz  6        20     14 dBm    12        6 %
-AP-4   2.4 GHz  11       20     14 dBm     9        5 %`,
- o:["Co-channel interference","Adjacent-channel interference","Insufficient coverage","Client disassociation"],
- a:0,
- e:"AP-1 and AP-2 share channel 1 and hear each other strongly, so they and their 59 clients contend for the same airtime, causing collisions and retries. That's co-channel interference. Move one AP to another non-overlapping channel and lower transmit power.",
- w:["","Adjacent-channel interference comes from overlapping channels like 1 and 3. These APs are on the same channel.","Signal is strong (-58 dBm between APs), so coverage isn't the issue.","Nothing indicates clients being dropped. They're connected but retrying."]},
-
-{id:'v2-voice-qos',d:5,obj:'5.4',t:'performance',
- q:"Calls between two branch offices sound choppy, though file transfers between the same sites complete normally. The WAN monitoring tool reports the following. Which of the following should the administrator implement to BEST address the issue?",
- x:`WAN link BR1 <-> BR2, 5-minute sample
-Avg latency       38 ms
-Jitter            61 ms
-Packet loss       0.2 %
-Link utilization  41 % (peaks 88 % during backups)`,
- o:["QoS with priority queuing for voice","Additional bandwidth on the WAN circuit","A dedicated voice VLAN","Jumbo frames on the WAN"],
- a:0,
- e:"Latency and loss are within voice tolerance; jitter is not. Voice packets wait behind bursts of backup traffic in the same queue. Marking voice and giving it a priority queue keeps its delivery steady even at peak utilization.",
- w:["","More bandwidth may reduce congestion, but it doesn't guarantee voice goes first. QoS is the targeted fix.","A voice VLAN separates traffic at Layer 2 on the LAN. Without QoS the WAN queue still treats voice like everything else.","Jumbo frames make packets bigger, which can make serialization delay and jitter worse."]},
-
-{id:'v2-poe-class',d:5,obj:'5.2',t:'physical',
- q:"A newly installed PTZ camera powers on and streams video, but it reboots whenever its pan motor engages. The camera's datasheet lists IEEE 802.3at, 25.5 W maximum. Based on the output, which of the following is the MOST likely cause?",
- x:`SW3# show power inline gi1/0/22 detail
- Interface: Gi1/0/22
- Inline Power Mode: auto
- Operational status: on
- Device Type: IEEE PD
- IEEE Class: 3
- Power allocated: 15.4 Watts
- Max power drawn: 15.4 Watts
-
-SW3# show power inline | include Available
-Available:740.0(w)  Used:412.7(w)  Remaining:327.3(w)`,
- o:["The port supplies 802.3af power only","The switch's PoE power budget is exhausted","The cable exceeds 100 m","Incorrect VLAN assignment"],
- a:0,
- e:"The port allocated 15.4 W (Class 3, 802.3af levels), but the camera needs up to 25.5 W (802.3at/PoE+). It runs at idle and browns out when the motor draws more. The switch still has 327 W left, so the issue is the per-port power class. Enable PoE+ on the port or use a PoE+ injector.",
- w:["","327 W remains in the budget.","An overlength run would cause link or data errors, and the camera streams video fine.","A VLAN problem would break the video stream, not cause reboots under load."]},
-
-{id:'v2-psecure',d:5,obj:'5.2',t:'physical',
- q:"The lobby kiosk lost connectivity after a visitor briefly connected a travel router to its wall jack. The travel router has been removed and the kiosk is reconnected. Given the output, which of the following should the technician do to restore service?",
- x:`SW1# show interfaces status err-disabled
-Port    Name         Status        Reason
-Gi0/12  Lobby-Kiosk  err-disabled  psecure-violation
-
-SW1# show port-security interface gi0/12 | include Mode|Maximum|Sticky
-Violation Mode         : Shutdown
-Maximum MAC Addresses  : 1
-Sticky MAC Addresses   : 1`,
- o:["Shut down and re-enable Gi0/12","Raise the MAC address maximum to 2","Disable port security on Gi0/12","Change the violation mode to restrict"],
- a:0,
- e:"In shutdown mode, a violation err-disables the port, and it stays down after the offending device is gone. The cause is already removed, so bounce the port (shutdown / no shutdown) or configure errdisable recovery. The kiosk's MAC is still the sticky entry, so it's allowed back.",
- w:["","Raising the limit would let the next unauthorized device on, and it doesn't recover an err-disabled port.","That removes the control that just did its job on a public-facing jack.","Changing the mode affects future violations. The port stays err-disabled until it's reset."]},
-
-{id:'v2-method',d:5,obj:'5.1',t:'method',
- q:"A technician suspects a failed uplink is causing an outage in one wing of a building. After testing, the technician confirms that the uplink is functioning normally. According to the troubleshooting methodology, which of the following should the technician do NEXT?",
- o:["Establish a new theory or escalate","Establish a plan of action","Verify full system functionality and implement preventive measures","Document findings and actions"],
- a:0,
- e:"In 'test the theory', if the theory is confirmed you move to the plan of action. If it's disproved, you establish a new theory or escalate. Here the uplink tested fine, so the theory was wrong.",
- w:["","A plan of action comes only after a theory is confirmed.","Verification follows implementing a fix, and nothing has been fixed.","Documentation is the final step."]},
-
-{id:'v2-nc',d:5,obj:'5.5',t:'tools',
- q:"An application server cannot connect to its database. A technician runs the following commands from the server. Which of the following should the technician check NEXT?",
- x:`$ ping -c 3 10.8.2.15
-64 bytes from 10.8.2.15: icmp_seq=1 ttl=63 time=0.84 ms
-64 bytes from 10.8.2.15: icmp_seq=2 ttl=63 time=0.79 ms
-64 bytes from 10.8.2.15: icmp_seq=3 ttl=63 time=0.81 ms
-
-$ nc -zv -w 5 10.8.2.15 5432
-nc: connect to 10.8.2.15 port 5432 (tcp) timed out: Operation now in progress`,
- o:["Firewall rules for TCP 5432","DNS resolution for the database","The server's default gateway","Whether the database service is listening"],
- a:0,
- e:"Ping works, so routing and Layer 3 are fine. The TCP connection timed out, which means nothing came back at all: a filtering device silently dropped the SYN. If the service weren't listening, the host would reply with a RST and nc would say 'Connection refused'.",
- w:["","The test used the IP address directly, so DNS isn't involved.","Ping replies prove the gateway and routing work (TTL 63 shows one routed hop).","A closed port answers immediately with 'connection refused', not a timeout."]},
-
-{id:'v2-mac-trace',d:5,obj:'5.5',t:'tools',
- q:"A technician needs to find which access port a workstation is connected to. The following output is from the distribution switch. Which of the following should the technician do NEXT?",
- x:`DIST1# show mac address-table address 001b.4411.3ab7
-Vlan    Mac Address       Type        Ports
-----    -----------       --------    -----
- 20     001b.4411.3ab7    DYNAMIC     Po3
-
-DIST1# show etherchannel summary | include Po3
-3      Po3(SU)         LACP      Gi1/0/47(P)  Gi1/0/48(P)
-
-DIST1# show cdp neighbors gi1/0/47
-Device ID   Local Intrfce   Holdtme  Capability  Platform  Port ID
-IDF3-SW1    Gig 1/0/47      152      S I         C9200L    Gig 1/1/1`,
- o:["Run the same MAC lookup on IDF3-SW1","Trace Gi1/0/47 with a toner probe","Shut down Po3 to isolate the device","Check the DHCP bindings for VLAN 20"],
- a:0,
- e:"The MAC was learned on Po3, a port channel to IDF3-SW1, so the workstation sits somewhere behind that switch. Repeat the lookup on IDF3-SW1 to find the actual access port.",
- w:["","Gi1/0/47 is an uplink to another switch. Toning it finds the IDF, not the workstation.","Shutting the port channel takes down everyone behind IDF3.","DHCP bindings give the IP, not the switch port."]},
-
-{id:'v2-next',d:5,obj:'5.2',t:'physical',
- q:"A newly installed drop links at 100 Mb/s instead of 1 Gb/s. A technician tests the permanent link with a certifier and gets the following results. Which of the following is the MOST likely cause?",
- x:`Autotest  Cat 6 permanent link  Run 2F-08
-Wire map         PASS
-Length           61.4 m       (limit 90 m)
-Insertion loss   PASS         margin 6.8 dB
-NEXT             FAIL         margin -3.2 dB  @ 1.1 m from main unit
-Return loss      PASS`,
- o:["Improper termination at the near-end jack","Attenuation due to excessive length","Transposed TX/RX pairs","Electromagnetic interference from nearby lighting"],
- a:0,
- e:"NEXT (near-end crosstalk) fails just 1.1 m from the tester, which is at the near-end jack. Too much untwisted wire at a termination is the classic cause. Re-terminate that jack with minimal untwist.",
- w:["","Length and insertion loss both pass.","Wire map passes, so pairs are landed on the right pins.","EMI wouldn't show up as a crosstalk failure located at the jack."]},
-
-{id:'v2-mtu',d:5,obj:'5.3',t:'performance',
- q:"After a site-to-site IPsec VPN is established, branch users can open simple intranet pages, but file transfers stall and some HTTPS pages load only partially. ICMP is blocked on the HQ firewall. Which of the following is the MOST likely cause?",
- o:["MTU mismatch","Asymmetric routing","Insufficient bandwidth","Incorrect QoS markings"],
- a:0,
- e:"IPsec headers shrink the usable MTU. Full-size packets with DF set must be fragmented, and path MTU discovery depends on ICMP 'fragmentation needed' messages, which the firewall blocks. Small packets work and large ones vanish. Lower the tunnel MTU or clamp TCP MSS.",
- w:["","Asymmetric routing through a stateful firewall breaks sessions regardless of packet size, so even simple pages would fail.","Low bandwidth slows everything evenly. It doesn't make large transfers stall while small pages succeed.","Bad markings affect priority, not whether large packets get through."]},
-
-{id:'v2-dup',d:5,obj:'5.3',t:'dhcp',
- q:"A printer is intermittently unreachable. The printer is statically configured as 10.20.1.50, and the DHCP pool for the subnet is 10.20.1.10-10.20.1.200 with no exclusions. A technician runs the following command several minutes apart. Which of the following is the MOST likely cause?",
- x:`C:\\> arp -a 10.20.1.50       (09:01)
-  10.20.1.50     00-1e-0b-44-21-9c     dynamic
-C:\\> arp -a 10.20.1.50       (09:07)
-  10.20.1.50     f4-39-09-a1-77-02     dynamic
-C:\\> arp -a 10.20.1.1        (09:07)
-  10.20.1.1      00-0c-29-5d-10-01     dynamic`,
- o:["Duplicate IP address","ARP poisoning","Spanning tree reconvergence","DHCP scope exhaustion"],
- a:0,
- e:"The printer's static address falls inside the DHCP pool without an exclusion, so DHCP leased .50 to another device. Two MACs now answer for the same IP, and traffic goes to whichever answered last. Add an exclusion or reservation and move the conflicting client.",
- w:["","ARP poisoning usually targets the gateway to intercept traffic. Here the gateway mapping is stable, and the config explains the conflict.","STP reconvergence causes brief outages for everyone. It doesn't change which MAC owns an IP.","Exhaustion leaves clients without addresses. It doesn't cause two devices to share one."]},
-
-/* ===== 2.0 Network Implementation ===== */
-{id:'v2-lpm',d:2,obj:'2.1',t:'routing',
- q:"R1 receives a packet destined for 10.10.40.130. Given the routing table, which next hop will R1 use?",
- x:`R1# show ip route
-Gateway of last resort is 203.0.113.1
-S*   0.0.0.0/0 [1/0] via 203.0.113.1
-O    10.10.40.0/24 [110/20] via 10.10.0.2
-S    10.10.40.64/26 [1/0] via 10.10.0.3
-D    10.10.40.128/25 [90/3072] via 10.10.0.4`,
- o:["10.10.0.2","10.10.0.3","10.10.0.4","203.0.113.1"],
- a:2,
- e:"Longest prefix match comes first. 10.10.40.130 falls in 10.10.40.128/25 (.128-.255) and in the /24. The /26 only covers .64-.127. The /25 is the longest match, so the EIGRP route via 10.10.0.4 wins. Administrative distance only compares routes to the same prefix.",
- w:["The /24 matches but is shorter than the /25.","The static /26 has the best AD, but .130 isn't inside .64-.127, and AD doesn't override prefix length anyway.","","The default route is used only when nothing more specific matches."]},
-
-{id:'v2-hsrp',d:2,obj:'2.1',t:'routing',
- q:"R1 was rebooted for maintenance and is back online. Policy requires that R1 forward traffic for the subnet whenever it is available. Given the output, which of the following should the engineer configure?",
- x:`R1# show standby brief
-Interface  Grp  Pri P State    Active     Standby    Virtual IP
-Gi0/1      10   110   Standby  10.5.0.3   local      10.5.0.1
-
-R2# show standby brief
-Interface  Grp  Pri P State    Active     Standby    Virtual IP
-Gi0/1      10   100   Active   local      10.5.0.2   10.5.0.1`,
- o:["Preemption on R1","A lower priority on R2","A new virtual IP address","A higher priority on R2"],
- a:0,
- e:"R1 has the higher priority (110) but no 'P' flag, so preemption is off. Without preemption, a recovering router won't take over from a healthy active router, whatever its priority. Enable standby preempt on R1.",
- w:["","R1 already has the higher priority. Without preemption, priority alone doesn't trigger a takeover.","Changing the VIP breaks every host's gateway setting.","That would make R2 even more preferred."]},
-
-{id:'v2-nat',d:2,obj:'2.1',t:'routing',
- q:"A company hosts a web server at 10.0.5.10 that must always be reachable from the internet at 203.0.113.10. Internal users must share 203.0.113.2 for outbound browsing. Which of the following should be configured? (Choose two.)",
- o:["Static NAT for the web server","PAT for internal users","Dynamic NAT for the web server","NAT64 for internal users","Port mirroring for the web server"],
- a:[0,1],
- e:"Static NAT gives the server a permanent one-to-one public mapping, so inbound connections always land on it. PAT (NAT overload) lets many internal hosts share one public IP by tracking source ports.",
- w:["","","Dynamic NAT assigns addresses from a pool on demand, so inbound users can't count on a fixed mapping.","NAT64 translates between IPv6 and IPv4. Nothing here involves IPv6.","Port mirroring copies traffic for analysis. It doesn't translate addresses."]},
-
-{id:'v2-lacp',d:2,obj:'2.2',t:'switching',
- q:"An engineer configures two links between switches as an LACP port channel. One member shows as suspended. Based on the output, which of the following is the MOST likely cause?",
- x:`SW1# show etherchannel summary
-Flags:  D - down  P - bundled in port-channel  s - suspended  I - stand-alone
-Group  Port-channel  Protocol    Ports
-1      Po1(SU)       LACP        Gi1/0/1(P)   Gi1/0/2(s)
-
-SW1# show run interface gi1/0/1 | include switchport
- switchport trunk allowed vlan 10,20,30
- switchport mode trunk
-SW1# show run interface gi1/0/2 | include switchport
- switchport trunk allowed vlan 10,20
- switchport mode trunk`,
- o:["Mismatched member port configuration","STP blocking on Gi1/0/2","Both sides set to LACP passive","Native VLAN mismatch on Po1"],
- a:0,
- e:"Every member of a port channel must have identical settings: speed, duplex, mode, allowed VLANs and native VLAN. Gi1/0/2's allowed list differs, so it's suspended. Configure the port channel interface and let members inherit, or make the members match.",
- w:["","STP sees the whole bundle as one logical link. A suspended member is an EtherChannel consistency issue.","If both sides were passive, no channel would form at all. Po1 is up with Gi1/0/1 bundled.","A native mismatch would affect the whole channel and log CDP warnings. The exhibit shows an allowed-list difference."]},
-
-{id:'v2-voicevlan',d:2,obj:'2.2',t:'switching',
- q:"After a desk move, the IP phone at a workstation receives an address from the data scope, and the PC connected through the phone receives an address from the voice scope. Given the configuration, which of the following is the MOST likely cause?",
- x:`interface GigabitEthernet1/0/14
- switchport mode access
- switchport access vlan 50
- switchport voice vlan 10
- spanning-tree portfast
-! DHCP scopes: VLAN 10 = data, VLAN 50 = voice`,
- o:["The access and voice VLANs are reversed","The port must be configured as a trunk","PortFast is preventing VLAN negotiation","The DHCP relay on VLAN 50 is incorrect"],
- a:0,
- e:"The phone learns its voice VLAN from the switch (CDP/LLDP) and tags its traffic into it, here VLAN 10, the data VLAN. The PC's untagged frames land in the access VLAN, here VLAN 50, the voice VLAN. Swap the two values.",
- w:["","Access plus voice VLAN is the standard design for a phone with a daisy-chained PC.","PortFast only skips STP listening and learning. It doesn't affect VLAN assignment.","Both scopes are handing out addresses. The devices are just landing in the wrong VLANs."]},
-
-{id:'v2-hd-wifi',d:2,obj:'2.3',t:'wireless',
- q:"A university is deploying Wi-Fi in a lecture hall that seats 300 students, most with multiple devices. Which of the following design choices will BEST improve overall performance?",
- o:["More APs at lower power using 20 MHz channels on 5 GHz","Fewer APs at maximum power using 80 MHz channels on 5 GHz","More APs using 40 MHz channels on 2.4 GHz","Fewer APs with high-gain directional antennas"],
- a:0,
- e:"High density is limited by airtime, not peak speed. Narrow 20 MHz channels give more non-overlapping channels to reuse, and lower power keeps each cell small, so more APs can serve fewer clients each without interfering.",
- w:["","80 MHz channels leave only a few non-overlapping channels, and max power creates big, crowded cells.","2.4 GHz has only three non-overlapping 20 MHz channels, and 40 MHz there causes heavy overlap.","Fewer APs means more clients per AP, which is the bottleneck in high density."]},
-
-{id:'v2-wpa',d:2,obj:'2.3',t:'wireless',
- q:"A company wants wireless users to authenticate with their directory credentials, and each session must use unique encryption keys. Departing employees must lose access as soon as their accounts are disabled. Which of the following should be implemented?",
- o:["WPA3-Enterprise with RADIUS","WPA3-Personal with SAE","WPA2-Personal with MAC filtering","Open network with a captive portal"],
- a:0,
- e:"Enterprise mode uses 802.1X: each user authenticates against RADIUS, which checks the directory, and each session derives its own keys. Disabling the account immediately blocks the next authentication.",
- w:["","SAE gives each session unique keys, but everyone shares one passphrase, which isn't tied to individual directory accounts.","A shared PSK plus easily spoofed MAC filtering doesn't tie access to a user account.","An open network has no over-the-air encryption."]},
-
-{id:'v2-airflow',d:2,obj:'2.4',t:'physical',
- q:"A data center uses hot and cold aisles. A new top-of-rack switch has port-side exhaust airflow. The rack's front faces the cold aisle. How should the technician mount the switch?",
- o:["With the ports facing the hot aisle","With the ports facing the cold aisle","At the bottom of the rack, ports facing the cold aisle","With a blanking panel directly above it"],
- a:0,
- e:"Port-side exhaust means hot air leaves through the port side. To keep exhaust out of the cold aisle, the port side must face the hot aisle (rear). Otherwise, order the port-side intake variant.",
- w:["","That blows hot exhaust into the cold aisle, where every other device draws intake air.","Rack position doesn't change the exhaust direction.","Blanking panels are good practice, but they don't fix a switch exhausting into the cold aisle."]},
-
-/* ===== 3.0 Network Operations ===== */
-{id:'v2-backup',d:3,obj:'3.3',t:'dr',
- q:"A company performs full backups Sunday at 23:00 and differential backups Monday through Saturday at 23:00. A server fails Thursday at 14:00. Restoration completes 5 hours later. The RPO is 24 hours and the RTO is 4 hours. Which of the following statements are true? (Choose two.)",
- o:["The RPO was met","The RTO was missed","The RPO was missed","The RTO was met","Restoration requires the Sunday full plus every differential from Monday through Wednesday"],
- a:[0,1],
- e:"The last backup was Wednesday 23:00, so 15 hours of data were lost, within the 24-hour RPO. The restore took 5 hours, which exceeds the 4-hour RTO. Differentials hold all changes since the last full backup, so only Sunday's full plus Wednesday's differential are needed.",
- w:["","","15 hours of loss is within the 24-hour RPO.","5 hours exceeds the 4-hour RTO.","That's how incremental backups restore. Each differential already includes everything since the full."]},
-
-{id:'v2-mttr',d:3,obj:'3.3',t:'dr',
- q:"A core router experienced four failures in the past year. Repair times were 2 hours, 3 hours, 1 hour and 2 hours. Which of the following is the router's MTTR?",
- o:["2 hours","8 hours","4 hours","2,190 hours"],
- a:0,
- e:"MTTR = total repair time / number of repairs = 8 hours / 4 = 2 hours. MTBF would be about 8,760 h / 4 ≈ 2,190 hours between failures.",
- w:["","8 hours is the total downtime, not the mean.","4 is the number of failures.","That's roughly the MTBF (time between failures), not the time to repair."]},
-
-{id:'v2-site',d:3,obj:'3.3',t:'dr',
- q:"After a site loss, a company must resume operations within 4 hours and can lose no more than 15 minutes of data. Leadership wants the lowest-cost option that meets both requirements. Which of the following should the company choose?",
- o:["Hot site with asynchronous replication","Warm site restored from nightly backups","Cold site with offsite tape","Active-active sites with synchronous replication"],
- a:0,
- e:"Replication every few minutes meets the 15-minute RPO, and a hot site with equipment running can take over within 4 hours. Active-active also meets both targets but at much higher cost.",
- w:["","Nightly backups mean up to 24 hours of data loss.","A cold site takes days to stand up, and tape backups miss the RPO.","It meets both targets, but it isn't the lowest-cost option that does."]},
-
-{id:'v2-snmpv3',d:3,obj:'3.2',t:'monitoring',
- q:"A security audit requires that all network monitoring traffic be authenticated and encrypted. The current monitoring system polls switches with SNMPv2c. Which of the following should the administrator configure?",
- o:["SNMPv3 with authPriv","SNMPv3 with authNoPriv","SNMPv2c with complex community strings","SNMPv2c with an ACL on the agents"],
- a:0,
- e:"Only SNMPv3 provides per-user authentication and encryption. The authPriv security level enables both; authNoPriv authenticates but sends data in cleartext.",
- w:["","authNoPriv authenticates but doesn't encrypt.","Community strings are sent in cleartext. Making them complex doesn't add encryption.","An ACL limits who can poll, but the traffic is still unauthenticated and unencrypted."]},
-
-{id:'v2-netflow',d:3,obj:'3.2',t:'monitoring',
- q:"A network administrator needs to identify which internal hosts and applications consumed the most WAN bandwidth over the past week, using minimal storage. Which of the following should the administrator use?",
- o:["NetFlow","Full packet capture","SNMP interface counters","Syslog"],
- a:0,
- e:"NetFlow/IPFIX exports flow records (source, destination, ports, bytes) without payloads, so it can attribute bandwidth to hosts and applications over long periods at a small fraction of capture storage.",
- w:["","Full capture has the detail but needs huge storage for a week of WAN traffic.","Interface counters show total utilization, not which hosts or apps used it.","Syslog records events, not traffic volumes by conversation."]},
-
-{id:'v2-dhcp-seg',d:3,obj:'3.4',t:'dhcp',
- q:"Clients on newly created VLAN 40 receive APIPA addresses. Given the SVI configuration and the DHCP server log, which of the following is the MOST likely cause?",
- x:`interface Vlan40
- ip address 10.40.0.1 255.255.255.0
- ip helper-address 10.1.1.10
- no shutdown
-
-dhcpd[2214]: DHCPDISCOVER from 3c:22:fb:10:77:aa via 10.40.0.1: unknown network segment`,
- o:["No DHCP scope exists for 10.40.0.0/24","The IP helper address is incorrect","DHCP snooping is dropping the offers","The VLAN 40 SVI is administratively down"],
- a:0,
- e:"The server received the relayed Discover (via 10.40.0.1), so the helper works. 'Unknown network segment' means the server has no scope matching the relay's subnet. Create the 10.40.0.0/24 scope.",
- w:["","The server logged the request arriving via 10.40.0.1, so the relay is reaching it.","The server never sent an offer because it had no matching scope.","The SVI has 'no shutdown', and the server received relayed traffic from it."]},
-
-{id:'v2-ttl',d:3,obj:'3.4',t:'dns',
- q:"An intranet server was migrated to a new IP address, and its A record was updated on the zone's only DNS server. An hour later, some users still reach the old server while others reach the new one. Which of the following is the MOST likely cause?",
- o:["The previous record's TTL has not expired","The PTR record was not updated","DNSSEC validation is failing","Clients are using an outdated hosts file entry"],
- a:0,
- e:"Resolvers and clients cache a record for its TTL. If the old A record had a long TTL (for example, 24 hours), anyone who cached it keeps using the old IP until it expires. Lower the TTL well before planned migrations.",
- w:["","PTR records serve reverse lookups. They don't affect resolving the name to an IP.","Failed DNSSEC validation causes lookup failures, not stale answers.","A hosts file entry affects only machines where someone added it by hand, and nothing points to that here."]},
-
-{id:'v2-ntp',d:3,obj:'3.4',t:'dns',
- q:"Users in one office intermittently fail to log in to domain resources. The security log on a domain controller shows the following error. Which of the following should the administrator do to resolve the issue?",
- x:`Event ID 4771  Kerberos pre-authentication failed.
-  Client Address:  10.30.2.41
-  Failure Code:    0x25  (KRB_AP_ERR_SKEW: Clock skew too great)`,
- o:["Synchronize the office's devices with NTP","Enable DNSSEC on the domain zones","Increase the DHCP lease time","Configure PTP on the office's access switches"],
- a:0,
- e:"Kerberos rejects tickets when client and server clocks differ by more than 5 minutes by default. Point devices at a reliable NTP hierarchy, typically the domain's time source.",
- w:["","DNSSEC protects DNS integrity. It doesn't fix clock drift.","Lease time has nothing to do with time synchronization.","PTP offers sub-microsecond precision for specialized workloads. NTP is the standard fix for Kerberos skew."]},
-
-{id:'v2-tunnel',d:3,obj:'3.5',t:'remote',
- q:"Remote employees connect through a client VPN. The VPN concentrator is overloaded because all of the employees' internet traffic routes through headquarters. Corporate applications must remain reachable only through the VPN. Which of the following should the administrator implement?",
- o:["Split tunnel","Full tunnel","Clientless VPN","Site-to-site VPN"],
- a:0,
- e:"With split tunneling, only traffic for corporate networks enters the tunnel and internet traffic goes directly out. That removes the load while keeping corporate access VPN-only. The trade-off is less inspection of users' internet traffic.",
- w:["","Full tunnel is the current setup that's causing the load.","A clientless (browser-based) VPN publishes specific web apps. It doesn't solve concentrator load for all corporate access.","Site-to-site connects networks, not individual remote users."]},
-
-{id:'v2-jumpbox',d:3,obj:'3.5',t:'remote',
- q:"Policy states that network devices may be managed only from a single hardened, monitored host, and direct SSH from administrator workstations must be blocked. Which of the following BEST meets this requirement?",
- o:["Jump box","Out-of-band management","Console server","Clientless VPN"],
- a:0,
- e:"A jump box is the one controlled, logged host that admins connect to first. Device ACLs then allow management only from the jump box's address.",
- w:["","Out-of-band management is a separate path for when the network is down. It doesn't by itself force administration through one hardened host.","A console server gives serial access, often for OOB. It isn't the policy-enforced admin host described.","A clientless VPN publishes web apps to remote users. It doesn't control the admin path."]},
-
-/* ===== 4.0 Network Security ===== */
-{id:'v2-nac',d:4,obj:'4.3',t:'security',
- q:"A company wants only corporate-owned laptops with current antivirus definitions to access the internal network from wired ports. Noncompliant devices must be placed on a remediation VLAN automatically. Which of the following should the company implement?",
- o:["802.1X with posture assessment","Port security with sticky MAC addresses","MAC filtering on access switches","Private VLANs"],
- a:0,
- e:"802.1X-based NAC authenticates the device or user. Posture assessment checks health (AV, patches). The RADIUS server then assigns the VLAN dynamically: corporate for compliant devices, remediation for the rest.",
- w:["","Sticky MACs lock a port to learned addresses but can't check AV status or move devices between VLANs.","MAC addresses are easily spoofed and say nothing about device health.","Private VLANs isolate hosts within a VLAN. They don't evaluate devices."]},
-
-{id:'v2-fw-rules',d:4,obj:'4.3',t:'security',
- q:"A web server in the screened subnet queries a database on the internal LAN. Given the firewall rules, which rule creates the GREATEST risk?",
- x:`#  Source     Destination  Service    Action
-1  any        DMZ-WEB      TCP 443    allow
-2  DMZ-WEB    LAN-DB       TCP 1433   allow
-3  DMZ-WEB    LAN-ANY      any        allow
-4  LAN-ADMIN  DMZ-WEB      TCP 22     allow
-5  any        any          any        deny`,
- o:["Rule 3","Rule 2","Rule 1","Rule 4"],
- a:0,
- e:"Rule 3 lets the DMZ web server reach any LAN host on any port. If the web server is compromised, the attacker has unrestricted access inward, which defeats the purpose of a screened subnet. Rule 2 already covers the database traffic it legitimately needs.",
- w:["","Rule 2 is narrow: one host, one port, for a documented need.","Rule 1 is the purpose of the DMZ: public HTTPS to the web server.","Rule 4 allows admin SSH from the LAN admin subnet into the DMZ, the safer direction."]},
-
-{id:'v2-ngfw',d:4,obj:'4.3',t:'security',
- q:"Security policy prohibits peer-to-peer file sharing. Users have bypassed port-based rules because the P2P client automatically switches to TCP 443 and random high ports. Which of the following should the administrator deploy?",
- o:["Next-generation firewall","Stateful firewall","URL filter","Layer 3 ACL"],
- a:0,
- e:"An NGFW identifies applications from traffic behavior and signatures, regardless of port, so it can block P2P even on 443 while allowing normal HTTPS.",
- w:["","A stateful firewall tracks sessions by port and IP. It can't tell P2P on 443 from web browsing.","URL filtering classifies web destinations. P2P traffic isn't requests to categorized URLs.","ACLs match addresses and ports, which is exactly what the client is evading."]},
-
-{id:'v2-dai',d:4,obj:'4.2',t:'attacks',
- q:"Several users report certificate warnings when visiting internal sites. A technician runs the following command on an affected workstation. Which of the following would BEST prevent this attack?",
- x:`C:\\> arp -a
-Interface: 10.0.5.23 --- 0x7
-  Internet Address      Physical Address
-  10.0.5.1              a4-5e-60-11-22-33
-  10.0.5.40             a4-5e-60-11-22-33
-  10.0.5.87             a4-5e-60-11-22-33`,
- o:["Dynamic ARP inspection","DHCP snooping","Port security","BPDU guard"],
- a:0,
- e:"The gateway and other hosts all resolve to one MAC, which is ARP poisoning that puts the attacker on-path. Dynamic ARP inspection checks ARP replies against trusted IP-to-MAC bindings and drops forged ones.",
- w:["","DHCP snooping builds the binding table DAI uses, but on its own it doesn't inspect ARP.","Port security limits MACs per port. The attacker uses one legitimate MAC.","BPDU guard protects STP. It has nothing to do with ARP."]},
-
-{id:'v2-rogue',d:4,obj:'4.2',t:'attacks',
- q:"Several users report that they cannot reach internal resources. A technician gathers the following from an affected workstation. Which of the following attacks is MOST likely occurring?",
- x:`C:\\> ipconfig /all
-   IPv4 Address. . . . . . . : 192.168.0.117
-   Subnet Mask . . . . . . . : 255.255.255.0
-   Default Gateway . . . . . : 192.168.0.1
-   DHCP Server . . . . . . . : 192.168.0.1
-   DNS Servers . . . . . . . : 192.168.0.1
-(Corporate scope: 10.50.0.0/16, DHCP server 10.50.1.5)`,
- o:["Rogue DHCP server","DHCP starvation","ARP spoofing","Evil twin"],
- a:0,
- e:"A device at 192.168.0.1 is answering DHCP requests with its own address as gateway and DNS server. That's a rogue DHCP server, which can put itself on-path. DHCP snooping, with only the real server's uplink trusted, stops it.",
- w:["","Starvation exhausts the real scope, so clients would get APIPA, not a working 192.168.0.x lease.","ARP spoofing redirects traffic without changing the client's assigned address or DHCP server.","An evil twin is a rogue AP. These symptoms come from DHCP, and nothing indicates Wi-Fi."]},
-
-{id:'v2-switchspoof',d:4,obj:'4.2',t:'attacks',
- q:"A security analyst discovers a laptop connected to a conference room port is receiving traffic from multiple VLANs. Given the output, which of the following attacks occurred?",
- x:`SW4# show interfaces gi0/14 switchport
-Name: Gi0/14
-Switchport: Enabled
-Administrative Mode: dynamic desirable
-Operational Mode: trunk
-Administrative Trunking Encapsulation: dot1q
-Negotiation of Trunking: On
-Access Mode VLAN: 30 (CONF-ROOM)`,
- o:["Switch spoofing","Double tagging","MAC flooding","ARP poisoning"],
- a:0,
- e:"The port is set to 'dynamic desirable' and DTP negotiation is on, so the laptop negotiated a trunk and now receives all VLANs. Prevent it with 'switchport mode access' and 'switchport nonegotiate' on user ports.",
- w:["","Double tagging is one-way (sending frames only) and doesn't turn the port into a trunk.","MAC flooding overflows the CAM table so frames flood within a VLAN. It doesn't cross VLANs or create a trunk.","ARP poisoning redirects traffic within one subnet. It doesn't change port mode."]},
-
-{id:'v2-eviltwin',d:4,obj:'4.2',t:'attacks',
- q:"Employees report that the corporate SSID occasionally shows a login web page requesting their domain credentials. A walk-through finds a device in a car in the parking lot broadcasting the same SSID with a stronger signal. Which of the following BEST describes this attack?",
- o:["Evil twin","Rogue access point","Deauthentication attack","DNS poisoning"],
- a:0,
- e:"An evil twin impersonates a legitimate SSID to lure clients and capture credentials. A rogue AP is any unauthorized AP; the defining trait here is the impersonation.",
- w:["","Close, but 'rogue AP' usually means an unauthorized AP connected to your network (like an employee's personal AP). Impersonating the SSID to harvest credentials is the evil twin.","A deauth attack may be used alongside to push clients off the real AP, but it doesn't describe the fake SSID and portal.","DNS poisoning falsifies name resolution. The scenario centers on a fake AP."]},
-
-/* ===== 1.0 Networking Concepts ===== */
-{id:'v2-vlsm',d:1,obj:'1.7',t:'subnetting',
- q:"An administrator must divide 172.16.0.0/22 into subnets for 300 hosts, 100 hosts and 50 hosts. Which of the following allocations is valid?",
- o:["172.16.0.0/23, 172.16.2.0/25, 172.16.2.128/26","172.16.0.0/24, 172.16.1.0/25, 172.16.1.128/26","172.16.0.0/23, 172.16.2.0/26, 172.16.2.64/25","172.16.1.0/23, 172.16.3.0/25, 172.16.3.128/26"],
- a:0,
- e:"/23 = 510 usable (fits 300), /25 = 126 (fits 100), /26 = 62 (fits 50). Each starts on its block boundary and none overlap within 172.16.0.0-172.16.3.255.",
- w:["","/24 gives only 254 usable, too few for 300.","A /25 must start at .0 or .128. 172.16.2.64/25 isn't a valid boundary.","A /23 must start on an even third octet. 172.16.1.0/23 isn't valid."]},
-
-{id:'v2-host19',d:1,obj:'1.7',t:'subnetting',
- q:"Which of the following IP addresses can be assigned to a host in the 10.14.96.0/19 network?",
- o:["10.14.112.0","10.14.96.0","10.14.127.255","10.14.128.1"],
- a:0,
- e:"/19 means a block size of 32 in the third octet: 10.14.96.0-10.14.127.255. 10.14.112.0 sits in the middle of that range. An address ending in .0 is only special when it's the network ID.",
- w:["","That's the network ID.","That's the broadcast address.","That's outside the range, in the next /19 block."]},
-
-{id:'v2-same28',d:1,obj:'1.7',t:'subnetting',
- q:"A host is configured as 192.168.40.77/28. Which of the following addresses is a valid host on the same subnet?",
- o:["192.168.40.72","192.168.40.64","192.168.40.79","192.168.40.81"],
- a:0,
- e:"/28 = block size 16: .64-.79. The network ID is .64 and the broadcast is .79, so usable hosts are .65-.78. Only .72 qualifies.",
- w:["","That's the network ID.","That's the broadcast address.","That's in the next block (.80-.95)."]},
-
-{id:'v2-ipv6gw',d:1,obj:'1.8',t:'subnetting',
- q:"A host configured with SLAAC displays the following. Which of the following BEST explains the default gateway address?",
- x:`Ethernet adapter Ethernet:
-   IPv6 Address. . . . . . . : 2001:db8:acad:10:4c1e:91ff:fe2a:7b10
-   Link-local IPv6 Address . : fe80::4c1e:91ff:fe2a:7b10%12
-   Default Gateway . . . . . : fe80::1%12
-                               10.10.0.1`,
- o:["Routers advertise their link-local address in RAs","DHCPv6 failed to provide a global gateway","The router interface is missing a global unicast address","The host is using NAT64 to reach IPv4"],
- a:0,
- e:"In IPv6, hosts learn their default gateway from router advertisements, which are sourced from the router's link-local address. So a fe80:: gateway is normal and expected. The %12 is the interface zone index.",
- w:["","DHCPv6 doesn't provide a default gateway at all. That always comes from RAs.","The host built a 2001:db8 global address from the router's advertised prefix, so the router is advertising one.","NAT64 translates IPv6 to IPv4 traffic. It doesn't decide which gateway address is shown."]},
-
-{id:'v2-elastic',d:1,obj:'1.3',t:'architecture',
- q:"An e-commerce site's cloud platform automatically adds web servers during holiday traffic spikes and removes them when traffic returns to normal, so the company pays only for what it uses. Which of the following cloud concepts does this describe?",
- o:["Elasticity","Scalability","Multitenancy","High availability"],
- a:0,
- e:"Elasticity is automatic, dynamic growing AND shrinking of resources in step with demand. Scalability is the ability to grow capacity, not necessarily automatically or back down.",
- w:["","Scalability is the ability to handle growth; the defining trait here is automatic expansion and contraction.","Multitenancy means multiple customers share the same infrastructure.","High availability is about staying up through failures, not matching capacity to demand."]},
-
-{id:'v2-nsg',d:1,obj:'1.3',t:'architecture',
- q:"In a public cloud, a database VM in a private subnet should accept connections only from the web tier on TCP 5432. Which of the following should the administrator configure?",
- o:["Network security group","Internet gateway on the private subnet","NAT gateway","VPC peering"],
- a:0,
- e:"Security groups/NSGs are stateful allow rules applied to instances or subnets. Allowing TCP 5432 only from the web tier's group or subnet enforces the restriction.",
- w:["","An internet gateway gives a subnet internet connectivity, the opposite of restricting it.","A NAT gateway lets private instances initiate outbound connections. It doesn't filter inbound access.","Peering connects two VPCs. It doesn't restrict traffic within one."]},
-
-{id:'v2-spine',d:1,obj:'1.6',t:'architecture',
- q:"A data center's traffic is now predominantly server-to-server. The architects need consistent latency between any two racks and the ability to scale by adding switches without redesigning the network. Which of the following architectures should they use?",
- o:["Spine and leaf","Three-tier","Collapsed core","Hub and spoke"],
- a:0,
- e:"Every leaf connects to every spine, so any rack-to-rack path is leaf-spine-leaf: same hop count, predictable latency for east-west traffic. Add leaves for ports and spines for bandwidth.",
- w:["","Three-tier is optimized for north-south traffic. East-west paths vary in hop count and can bottleneck at distribution.","Collapsed core merges core and distribution for smaller campuses. It doesn't address east-west scaling.","Hub and spoke funnels traffic through a central hub, which bottlenecks server-to-server traffic."]},
-
-{id:'v2-ports',d:1,obj:'1.4',t:'ports',
- q:"A firewall must allow administrators to transfer configuration files securely over SSH and allow applications to query the directory over TLS. Which of the following ports should be allowed? (Choose two.)",
- o:["TCP 22","TCP 636","TCP 389","TCP 990","TCP 21"],
- a:[0,1],
- e:"SFTP and SCP run over SSH on TCP 22. LDAPS (LDAP over TLS) uses TCP 636.",
- w:["","","389 is plain LDAP (STARTTLS can upgrade it, but the LDAP-over-TLS port is 636).","990 is FTPS (FTP over TLS), not SSH-based transfer.","21 is plain FTP control."]},
-
-{id:'v2-dns53',d:1,obj:'1.4',t:'ports',
- q:"After a firewall change, users can reach websites by IP address but not by name. The following rules apply to traffic from the internal DNS forwarder. Which of the following should be added?",
- x:`permit tcp host 10.1.1.53 any eq 53
-permit tcp host 10.1.1.53 any eq 443
-permit udp host 10.1.1.53 any eq 123
-deny   ip any any`,
- o:["UDP 53","TCP 853","UDP 161","TCP 389"],
- a:0,
- e:"Standard DNS queries use UDP 53. TCP 53 is used for zone transfers and responses too large for UDP. With only TCP allowed, ordinary lookups hit the implicit deny.",
- w:["","TCP 853 is DNS over TLS. The forwarder isn't configured for DoT, and that wouldn't fix standard lookups.","UDP 161 is SNMP.","TCP 389 is LDAP."]},
-
-{id:'v2-ids',d:1,obj:'1.2',t:'architecture',
- q:"A security appliance connected to a SPAN port generated an alert for an exploit attempt against a web server, but the attack still succeeded. Which of the following BEST explains why?",
- o:["The appliance is an IDS that cannot block traffic","The appliance's signatures are outdated for this exploit","The appliance is a stateless firewall","The SPAN port dropped the exploit packets"],
- a:0,
- e:"A SPAN port gives the device a copy of the traffic, so it works out-of-band, as an IDS: it can detect and alert, but it can't stop the original packets. Prevention requires an inline IPS.",
- w:["","Outdated signatures would have missed the attack, but it was detected.","A firewall must be inline to filter, and a SPAN port is never inline.","The appliance saw the exploit, which is why it alerted."]},
-
-{id:'v2-media',d:1,obj:'1.5',t:'physical',
- q:"An administrator must connect two buildings 800 m apart at 10 Gb/s. Existing OM3 multimode fiber runs between them. Which of the following should the administrator do?",
- o:["Use 10GBASE-LR optics over single-mode fiber","Use 10GBASE-SR optics over the existing OM3","Use 10GBASE-T over Cat 6a","Use a passive DAC cable"],
- a:0,
- e:"10GBASE-SR over OM3 reaches only about 300 m. At 800 m, the reliable choice is single-mode fiber with LR optics (about 10 km reach).",
- w:["","OM3 supports 10GBASE-SR to about 300 m, well short of 800 m.","10GBASE-T over Cat 6a is limited to 100 m.","DACs reach only a few meters, for in-rack or adjacent-rack links."]},
-
-{id:'v2-sdwan',d:1,obj:'1.8',t:'architecture',
- q:"A company with 40 branch offices wants each branch to dynamically choose between MPLS and broadband links based on real-time application performance, with policies managed from a central controller. Which of the following should the company implement?",
- o:["SD-WAN","VXLAN","GRE over IPsec","Spine and leaf"],
- a:0,
- e:"SD-WAN abstracts multiple WAN transports and steers each application over the best-performing path according to centrally defined policy.",
- w:["","VXLAN extends Layer 2 segments over Layer 3, mainly inside data centers.","GRE over IPsec builds encrypted tunnels but has no application-aware path selection or central policy.","Spine and leaf is a data center switching architecture, not a WAN design."]}
-];
-
-
-/* ===== Security+ SY0-701 ===== */
-const BANK_SECPLUS = [
-{id:'s-deter',d:1,obj:'1.1',t:'controls',
- q:"A company mounts signs at every building entrance stating that the premises are under 24-hour video surveillance. The cameras themselves record to a central NVR. Which control type do the SIGNS represent?",
- o:["Deterrent","Detective","Preventive","Compensating"],a:0,
- e:"The signs discourage an attacker before acting, which makes them a deterrent. The cameras that record events are detective controls. The question asks about the signs.",
- w:["","That describes the cameras, which record and help identify events after the fact.","Preventive controls physically or logically stop the action, like a locked door.","A compensating control substitutes for a primary control that can't be implemented."]},
-{id:'s-hash',d:1,obj:'1.4',t:'crypto',
- q:"A developer must store user passwords so that an attacker who steals the database cannot recover them, and two users with the same password produce different stored values. Which of the following should the developer use?",
- o:["Salted key-stretching hash","Symmetric encryption","Unsalted SHA-256 hash","Tokenization"],a:0,
- e:"Hashing is one-way, so passwords can't be decrypted. A unique salt per user makes identical passwords hash differently and defeats rainbow tables, and key stretching (bcrypt, PBKDF2, Argon2) slows brute-force attempts.",
- w:["","Encrypted passwords can be decrypted by anyone who obtains the key.","Without a salt, identical passwords produce identical hashes.","Tokenization substitutes data with a reference held in a vault; it's for data like card numbers, not password verification."]},
-{id:'s-traversal',d:2,obj:'2.4',t:'threats',
- q:"A security analyst reviews the following web server log entries. Which of the following attacks is MOST likely being attempted?",
- x:`203.0.113.77 - - [03/Nov/2026:09:14:02] "GET /download?file=%2e%2e%2f%2e%2e%2f%2e%2e%2fetc%2fpasswd HTTP/1.1" 200 2381
-203.0.113.77 - - [03/Nov/2026:09:14:05] "GET /download?file=%2e%2e%2f%2e%2e%2fwindows%2fwin.ini HTTP/1.1" 404 0`,
- o:["Directory traversal","SQL injection","Cross-site scripting","Command injection"],a:0,
- e:"%2e%2e%2f URL-decodes to ../, which climbs out of the web directory toward /etc/passwd. The 200 response with 2,381 bytes suggests the first attempt worked. Validate and canonicalize file paths and serve files from an allowlist.",
- w:["","SQL injection would show quotes, OR clauses or SQL keywords in the parameter.","XSS would inject script tags or event handlers meant to run in a victim's browser.","Command injection would show shell metacharacters like ; | or && with OS commands."]},
-{id:'s-mfafatigue',d:2,obj:'2.2',t:'threats',
- q:"Several employees report receiving dozens of MFA push notifications overnight for logins they didn't attempt. One employee approved a notification to make them stop. Which of the following attacks occurred?",
- o:["MFA fatigue","Smishing","Credential stuffing","Pass-the-hash"],a:0,
- e:"The attacker already had passwords and flooded users with push prompts until one approved. Number matching, rate limiting and alerting on repeated denials mitigate it.",
- w:["","Smishing is phishing by SMS; these were MFA app prompts, not messages asking for information.","Credential stuffing may explain how the passwords were obtained, but the attack described is the push flood.","Pass-the-hash reuses NTLM hashes on a network and doesn't involve MFA prompts."]},
-{id:'s-legacy',d:2,obj:'2.5',t:'mitigations',
- q:"A manufacturing plant runs a legacy HMI workstation that controls a production line. The vendor no longer supplies patches, and replacement is budgeted for next year. Which of the following is the BEST way to reduce the risk until then?",
- o:["Network segmentation with strict ACLs","Endpoint antivirus software","Full-disk encryption","Formal risk acceptance alone"],a:0,
- e:"When a system can't be patched, isolating it limits who can reach it. A segmented network with tightly scoped ACLs is a compensating control that shrinks the attack surface.",
- w:["","Legacy HMIs often can't run modern AV, and AV doesn't stop exploitation of unpatched network services.","Disk encryption protects data at rest on stolen hardware, not a running, network-exposed system.","Accepting the risk without any compensating control isn't the BEST reduction."]},
-{id:'s-sase',d:3,obj:'3.1',t:'architecture',
- q:"A company with a mostly remote workforce wants secure web gateway, CASB and zero trust network access delivered from the cloud, with consistent policy regardless of user location. Which of the following should the company adopt?",
- o:["SASE","SD-WAN","VPN concentrator","Screened subnet"],a:0,
- e:"Secure access service edge (SASE) converges networking and security services such as SWG, CASB, ZTNA and firewall-as-a-service into a cloud-delivered platform that enforces policy close to the user.",
- w:["","SD-WAN optimizes WAN routing between sites. On its own it doesn't provide SWG, CASB or ZTNA.","A VPN concentrator backhauls traffic to one location and grants network-level access, not per-app zero trust.","A screened subnet is an on-premises DMZ design for hosting public services."]},
-{id:'s-immutable',d:3,obj:'3.4',t:'resilience',
- q:"Ransomware encrypted a company's file servers and the backup repository mounted as a network share on the same domain. Which of the following would have BEST ensured recovery?",
- o:["Immutable or offline backups","More frequent incremental backups","Snapshots on the same volume","RAID 6 on the file servers"],a:0,
- e:"Ransomware with domain access encrypts anything it can write to, including mounted backup shares. Immutable (WORM) or offline/air-gapped copies can't be altered by the attacker.",
- w:["","Backing up more often doesn't help if every copy is reachable and gets encrypted.","Snapshots on the same volume are often deleted or encrypted along with the data.","RAID protects against disk failure, not malicious encryption."]},
-{id:'s-deprov',d:4,obj:'4.6',t:'iam',
- q:"An audit finds that a terminated employee's account was used to access a file share two weeks after the employee's last day. Which of the following would BEST prevent this in the future?",
- o:["Automated offboarding deprovisioning","Quarterly access recertification","Stricter password complexity","Shorter idle session timeouts"],a:0,
- e:"Tying account disablement to the HR termination event removes access immediately, every time. Recertification catches leftovers eventually, but a quarterly cycle leaves weeks of exposure.",
- w:["","Recertification is a useful backstop but runs too infrequently to stop access two weeks after departure.","A former employee still knows the password, whatever its complexity.","Timeouts end idle sessions, but the person can simply log in again."]},
-{id:'s-isolate',d:4,obj:'4.8',t:'ir',
- q:"An analyst confirms that a workstation is infected with malware that is actively sending data to an external IP address. Which of the following should the analyst do FIRST?",
- o:["Isolate the workstation from the network","Reimage the workstation","Perform a root cause analysis","Notify law enforcement"],a:0,
- e:"Active exfiltration calls for containment first, to stop the damage. Isolating the host, ideally without powering it off, preserves volatile evidence for later analysis.",
- w:["","Reimaging is eradication/recovery. Doing it first destroys evidence and doesn't confirm the scope.","Root cause analysis comes later, in lessons learned.","Notification depends on policy and legal guidance, and it doesn't stop the ongoing exfiltration."]},
-{id:'s-spray',d:4,obj:'4.9',t:'monitoring',
- q:"A SIEM alert shows the authentication events below over a 10-minute window. Which of the following attacks is MOST likely occurring?",
- x:`time      src_ip         user        result
-09:01:12  198.51.100.23  a.brooks    FAIL
-09:01:14  198.51.100.23  j.ortiz     FAIL
-09:01:15  198.51.100.23  k.lee       FAIL
-09:01:17  198.51.100.23  m.patel     FAIL
-...       (412 more accounts, one attempt each)
-09:10:44  198.51.100.23  t.nguyen    SUCCESS`,
- o:["Password spraying","Brute force","Credential stuffing","Dictionary attack"],a:0,
- e:"One source tries one (or a few) common passwords across many accounts, staying under per-account lockout thresholds. Watch for failures spread across many users from one source.",
- w:["","Brute force hammers one account with many passwords.","Credential stuffing replays known username/password pairs from breaches, usually from many IPs.","A dictionary attack runs a wordlist of passwords against one account."]},
-{id:'s-avoid',d:5,obj:'5.2',t:'risk',
- q:"After assessing the cost of PCI DSS compliance, a small retailer decides to stop storing payment card data and sends all card transactions to a third-party hosted payment page. Which risk response BEST describes this decision?",
- o:["Avoidance","Transference","Mitigation","Acceptance"],a:0,
- e:"The retailer eliminated the activity that created the risk. It no longer stores card data at all. Choosing not to engage in the risky activity is avoidance.",
- w:["","Transference shifts the financial impact (insurance, contracts) while the activity continues. Here the activity itself stops.","Mitigation reduces likelihood or impact through controls while still doing the activity.","Acceptance means acknowledging the risk and taking no action."]}
-];
-
-/* ===== CCNA 200-301 v1.1 ===== */
-const BANK_CCNA = [
-{id:'c-exstart',d:3,obj:'3.4',t:'ospf',
- q:"Refer to the exhibit. R1 and R2 are connected over Gi0/0 in OSPF area 0. The adjacency never reaches FULL. What is the MOST likely cause?",
- x:`R1# show ip ospf neighbor
-Neighbor ID     Pri   State           Dead Time   Address      Interface
-2.2.2.2           1   EXSTART/DR      00:00:36    10.1.12.2    Gi0/0
-
-R1# show interfaces gi0/0 | include MTU
-  MTU 1500 bytes, BW 1000000 Kbit/sec
-R2# show interfaces gi0/0 | include MTU
-  MTU 1400 bytes, BW 1000000 Kbit/sec`,
- o:["MTU mismatch","Area ID mismatch","Hello timer mismatch","Duplicate router ID"],a:0,
- e:"Neighbors stuck in EXSTART/EXCHANGE are failing DBD exchange, and the classic cause is an interface MTU mismatch. The routers agreed on hellos, so area and timers already match.",
- w:["","An area mismatch stops hellos from being accepted, so no neighbor would appear at all.","Mismatched hello/dead timers also prevent the neighbor from forming beyond INIT.","A duplicate router ID logs a specific error and usually breaks adjacency differently."]},
-{id:'c-dr',d:3,obj:'3.4',t:'ospf',
- q:"Four routers connect to the same Ethernet segment in OSPF area 0 and start at the same time. Based on the exhibit, which router becomes the DR?",
- x:`Router  OSPF priority  Router ID
-R1      1              10.0.0.9
-R2      10             1.1.1.1
-R3      0              192.168.1.1
-R4      10             2.2.2.2`,
- o:["R4","R2","R3","R1"],a:0,
- e:"Highest priority wins; a tie goes to the highest router ID. R2 and R4 tie at 10, and 2.2.2.2 beats 1.1.1.1, so R4 is DR and R2 is BDR. Priority 0 (R3) can never be DR or BDR.",
- w:["","R2 ties on priority but has the lower router ID, so it becomes BDR.","Priority 0 makes R3 ineligible, despite the highest router ID.","R1 has the highest RID among some, but priority is compared first."]},
-{id:'c-lacp',d:2,obj:'2.4',t:'etherchannel',
- q:"An engineer is bundling two links between switches with LACP. Which of the following mode combinations will form an EtherChannel?",
- o:["active on SW1, passive on SW2","passive on SW1, passive on SW2","on on SW1, active on SW2","auto on SW1, active on SW2"],a:0,
- e:"LACP needs at least one side to actively send LACPDUs: active/active or active/passive. 'on' forces a channel without negotiation and only works with 'on' on the other side. auto/desirable are PAgP modes.",
- w:["","Two passive sides both wait for the other and never negotiate.","'on' doesn't speak LACP, so it can't negotiate with an active port.","'auto' is a PAgP mode and doesn't interoperate with LACP."]},
-{id:'c-psecure',d:5,obj:'5.7',t:'l2sec',
- q:"An engineer wants a port to drop frames from unauthorized MAC addresses, generate a syslog message and increment the violation counter, while keeping the port up for the authorized device. Which port security violation mode meets these requirements?",
- o:["restrict","protect","shutdown","shutdown vlan"],a:0,
- e:"restrict drops violating frames, logs and counts violations, and leaves the port up. protect drops silently. shutdown err-disables the whole port.",
- w:["","protect drops frames but doesn't log or increment the counter.","shutdown err-disables the port, cutting off the authorized device too.","shutdown vlan disables only the VLAN on that port, which still interrupts the authorized device."]},
-{id:'c-nat',d:4,obj:'4.1',t:'nat',
- q:"Refer to the exhibit. Hosts on 192.168.10.0/24 cannot reach the internet, and `show ip nat translations` is empty. What is the cause?",
- x:`interface GigabitEthernet0/0
- description LAN 192.168.10.0/24
- ip address 192.168.10.1 255.255.255.0
- ip nat outside
-interface GigabitEthernet0/1
- description ISP
- ip address 203.0.113.2 255.255.255.252
- ip nat inside
-!
-access-list 1 permit 192.168.10.0 0.0.0.255
-ip nat inside source list 1 interface GigabitEthernet0/1 overload
-ip route 0.0.0.0 0.0.0.0 203.0.113.1`,
- o:["The inside and outside interfaces are reversed","ACL 1 does not match the LAN hosts","The overload keyword is missing","The default route points to the wrong hop"],a:0,
- e:"Translation only happens for traffic arriving on an 'ip nat inside' interface whose source matches the ACL. Here the LAN interface is marked outside and the ISP interface inside, so LAN traffic is never translated. Swap them.",
- w:["","ACL 1 matches 192.168.10.0/24 with wildcard 0.0.0.255, exactly the LAN.","overload is present at the end of the NAT statement.","The default route points at the ISP's side of the /30, which is correct."]},
-{id:'c-eui64',d:1,obj:'1.9',t:'ipv6',
- q:"An interface with MAC address 00:1A:2B:3C:4D:5E is configured with `ipv6 address 2001:db8:1:1::/64 eui-64`. Which IPv6 address will it use?",
- o:["2001:db8:1:1:21a:2bff:fe3c:4d5e","2001:db8:1:1:1a:2bff:fe3c:4d5e","2001:db8:1:1:21a:2bfe:ff3c:4d5e","2001:db8:1:1:1a2b:3cff:fe4d:5e00"],a:0,
- e:"EUI-64 splits the MAC in half, inserts FFFE in the middle (001A:2BFF:FE3C:4D5E), then flips the 7th bit of the first byte: 00 becomes 02. Result: 021A:2BFF:FE3C:4D5E.",
- w:["","That skips flipping the universal/local bit (00 should become 02).","FFFE goes in the middle as FF:FE, not FE:FF.","That pads the MAC instead of inserting FFFE in the middle."]},
-{id:'c-apmode',d:2,obj:'2.6',t:'wireless',
- q:"A network engineer needs an access point that serves no clients and instead continuously scans all channels to detect rogue APs and attacks. Which AP mode should be configured?",
- o:["Monitor","Local","FlexConnect","Bridge"],a:0,
- e:"Monitor mode dedicates the radios to scanning (rogue detection, wIPS) and serves no clients. Local mode serves clients and only scans off-channel occasionally.",
- w:["","Local mode serves clients and tunnels traffic to the WLC; scanning is part-time.","FlexConnect serves clients at branches and can switch traffic locally if the WLC link drops.","Bridge mode builds point-to-point or mesh links between APs."]},
-{id:'c-ad',d:3,obj:'3.3',t:'routing',
- q:"R1 learns a default route through OSPF from the primary ISP edge router. An engineer adds a static default route through a backup ISP that should be used ONLY if the OSPF route disappears. Which administrative distance should the static route have?",
- o:["115","1","90","100"],a:0,
- e:"A floating static route needs an AD higher than the route it backs up. OSPF's AD is 110, so anything above 110 (115, for example) keeps the static route out of the table until OSPF's route is withdrawn.",
- w:["","AD 1 is the static default, which would override OSPF immediately.","90 is lower than OSPF's 110, so the static route would win right away.","100 is also lower than 110 and would replace the OSPF route."]},
-{id:'c-ansible',d:6,obj:'6.6',t:'automation',
- q:"A team wants a configuration management tool that is agentless, connects to devices over SSH, and describes desired state in YAML files. Which of the following should they choose?",
- o:["Ansible","Puppet","Chef","SNMPv3"],a:0,
- e:"Ansible pushes configuration over SSH (or APIs) with no agent, using YAML playbooks. Puppet and Chef traditionally use agents that pull from a master server.",
- w:["","Puppet uses a manifest DSL and agents that pull configuration.","Chef uses Ruby-based cookbooks and agents.","SNMPv3 is for monitoring and limited configuration; it isn't a configuration management tool."]},
-{id:'c-json',d:6,obj:'6.7',t:'automation',
- q:"Refer to the exhibit. A REST API returns the following JSON. What data type is the value of the key \"interfaces\"?",
- x:`{
-  "hostname": "edge-r1",
-  "uptime_days": 41,
-  "interfaces": [
-    {"name": "Gi0/0", "enabled": true},
-    {"name": "Gi0/1", "enabled": false}
-  ]
-}`,
- o:["Array","Object","String","Boolean"],a:0,
- e:"Square brackets denote an array (an ordered list). Its elements are objects (curly braces), but the value of \"interfaces\" itself is the array.",
- w:["","Each element is an object, but the value is the list containing them.","Strings are quoted, like \"edge-r1\".","Booleans are true or false, like the \"enabled\" values."]}
-];
-
-/* ===== CySA+ CS0-004 ===== */
-const BANK_CYSA = [
-{id:'y-sshbrute',d:1,obj:'1.2',t:'logs',
- q:"An analyst reviews the following entries from a Linux server's authentication log. Which of the following should the analyst do FIRST?",
- x:`Nov  3 02:11:41 web02 sshd[3112]: Failed password for invalid user admin from 203.0.113.50 port 51122 ssh2
-Nov  3 02:11:43 web02 sshd[3114]: Failed password for invalid user oracle from 203.0.113.50 port 51130 ssh2
-... (1,842 similar lines)
-Nov  3 02:47:09 web02 sshd[9921]: Accepted password for svc_backup from 203.0.113.50 port 60218 ssh2
-Nov  3 02:47:10 web02 sshd[9921]: pam_unix(sshd:session): session opened for user svc_backup`,
- o:["Disable svc_backup and kill its sessions","Block 203.0.113.50 at the perimeter firewall","Run a vulnerability scan on web02","Force a password reset for all users"],a:0,
- e:"The brute force succeeded: the attacker has a live session as svc_backup. Containing the compromised account and terminating its sessions stops current access. Blocking one IP is easily bypassed and leaves the session and credentials valid.",
- w:["","Blocking the IP helps, but the attacker holds valid credentials and can return from any address.","Scanning is useful later; it doesn't contain an active intrusion.","Resetting every user is broad and slow, and the confirmed compromise is one service account."]},
-{id:'y-encps',d:1,obj:'1.2',t:'logs',
- q:"An EDR alert includes the following process creation event on a finance workstation. Which of the following BEST describes the activity?",
- x:`EventID 4688  New Process Created
-ParentImage:  C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE
-Image:        C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe
-CommandLine:  powershell.exe -nop -w hidden -enc SQBFAFgAIAAoAE4AZQB3AC0ATwBiAGoAZQBjAHQAIABOAGUAdAAuAFcAZQBiAEMAbABpAGUAbgB0ACkA...`,
- o:["Malicious macro launching obfuscated PowerShell","Scheduled software deployment run by the IT team","Credential dumping from LSASS","Lateral movement using PsExec"],a:0,
- e:"Word spawning a hidden PowerShell with no profile and a base64-encoded command (it decodes to IEX (New-Object Net.WebClient)...) is a classic malicious macro download cradle.",
- w:["","IT updates don't run from Word, and they don't hide and encode their commands.","Credential dumping would target lsass.exe (for example via Mimikatz or procdump), not spawn from Word.","PsExec activity shows PSEXESVC services on a remote host, not Word spawning PowerShell."]},
-{id:'y-prioritize',d:2,obj:'2.3',t:'prioritization',
- q:"A vulnerability scan returned the following findings. With limited staff, which should the analyst remediate FIRST?",
- x:`ID  Host           CVSS  Exposure          Known exploited (KEV)  Asset criticality
-A   lab-test-07    9.8   Isolated lab      No                     Low
-B   vpn-gw-01      8.1   Internet-facing   Yes                    High
-C   hr-db-02       7.5   Internal only     No                     High
-D   print-srv-03   9.1   Internal only     No                     Medium`,
- o:["B","A","D","C"],a:0,
- e:"Prioritize by real-world risk, not raw CVSS. B is internet-facing, actively exploited in the wild (on the KEV list) and business-critical, so it's the most likely and most damaging to be hit.",
- w:["","The highest CVSS, but it sits on an isolated, low-value lab host with no known exploitation.","High CVSS but internal-only and not known exploited.","High-value data, but internal-only and not known exploited."]},
-{id:'y-cvss',d:2,obj:'2.3',t:'prioritization',
- q:"A vulnerability has the CVSS vector CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H. Which of the following BEST describes it?",
- o:["Remotely exploitable without credentials or user action","Exploitable only with local access and a user clicking a link","Requires administrator credentials over the network","Affects availability only, with no data impact"],a:0,
- e:"AV:N = network attack vector, AC:L = low complexity, PR:N = no privileges required, UI:N = no user interaction, and C/I/A all High. That's the profile of a critical, wormable-style flaw (9.8).",
- w:["","AV:N means network, not local, and UI:N means no user action.","PR:N means no privileges are required.","C:H and I:H mean confidentiality and integrity are both highly affected."]},
-{id:'y-backport',d:2,obj:'2.4',t:'vulnscan',
- q:"A network-based scan flags a RHEL web server for a path traversal CVE affecting Apache 2.4.49, based on the version banner. The analyst finds that the installed httpd package includes Red Hat's backported fix for that CVE. How should the finding be classified?",
- o:["False positive","True positive","False negative","True negative"],a:0,
- e:"The scanner inferred the vulnerability from the banner, but the vendor backported the patch without changing the version string. The alert fired, yet the vulnerability isn't present. A credentialed scan or package-level check avoids this.",
- w:["","A true positive means the vulnerability really exists. The backport removed it.","A false negative is a real vulnerability the scanner missed.","A true negative means no alert and no vulnerability. Here an alert fired."]},
-{id:'y-pyramid',d:1,obj:'1.4',t:'intel',
- q:"A threat intelligence team wants to focus detection on indicators that are MOST costly for an adversary to change once detected. Which of the following should the team prioritize?",
- o:["Adversary TTPs","File hash values","Source IP addresses","Domain names"],a:0,
- e:"On the Pyramid of Pain, TTPs sit at the top. Changing how they operate forces adversaries to retool and retrain, while hashes, IPs and domains are trivial to swap.",
- w:["","Recompiling or padding a file changes its hash instantly.","Attackers rotate IPs through VPS providers and proxies easily.","Domains are cheap to register and change, though slightly harder than IPs."]},
-{id:'y-diamond',d:1,obj:'1.4',t:'intel',
- q:"An analyst documents an intrusion by describing the adversary, the capability used, the infrastructure involved and the victim, then pivots between those elements to find related activity. Which framework is the analyst using?",
- o:["Diamond Model","MITRE ATT&CK","Cyber Kill Chain","OWASP Testing Guide"],a:0,
- e:"The Diamond Model relates four core features (adversary, capability, infrastructure, victim) and supports pivoting between them. ATT&CK catalogs techniques; the Kill Chain describes attack phases.",
- w:["","ATT&CK maps behaviors to tactics and techniques, not the four-vertex relationship.","The Kill Chain sequences seven phases of an attack.","OWASP's guide covers web application testing methodology."]},
-{id:'y-volatility',d:3,obj:'3.2',t:'forensics',
- q:"During an incident, an analyst must collect evidence from a running Windows server suspected of hosting fileless malware. Which of the following should be collected FIRST?",
- o:["Contents of system memory","Full disk image","Firewall logs from the SIEM","Last night's backup tapes"],a:0,
- e:"Order of volatility: collect the most volatile data first. Fileless malware lives in memory and disappears on shutdown or reboot, so capture RAM before imaging disk.",
- w:["","The disk is less volatile and won't hold fileless payloads anyway.","SIEM logs are stored centrally and persist.","Backups are the least volatile and don't reflect the live compromise."]},
-{id:'y-mttd',d:4,obj:'4.2',t:'reporting',
- q:"The CISO wants a metric showing how long attackers typically operate in the environment before the security team notices them. Which metric should the analyst report?",
- o:["Mean time to detect","Mean time to respond","Mean time between failures","Recovery point objective"],a:0,
- e:"MTTD measures the interval from compromise to detection, which reflects dwell time before anyone notices. MTTR measures detection to containment or remediation.",
- w:["","MTTR starts after detection, measuring how fast the team responds.","MTBF is a hardware reliability measure.","RPO is acceptable data loss in disaster recovery."]},
-{id:'y-passive',d:2,obj:'2.2',t:'vulnscan',
- q:"An analyst must inventory and identify vulnerabilities on an OT network of fragile PLCs that have crashed during past active scans. Which approach is MOST appropriate?",
- o:["Passive network traffic analysis","Credentialed active scanning","Aggressive full-port scanning","Agent-based scanning on each endpoint"],a:0,
- e:"Passive monitoring (via a SPAN or tap) fingerprints devices and protocols from existing traffic without sending probes, so it can't crash fragile controllers.",
- w:["","Credentialed scans still actively connect to devices, which is the risk.","Aggressive scans are the most likely to crash PLCs.","PLCs generally can't run agents."]}
-];
-
-/* ===== Server+ SK0-005 ===== */
-const BANK_SERVER = [
-{id:'v-psu',d:1,obj:'1.1',t:'hardware',
- q:"A server has two hot-swappable 750 W power supplies configured for redundancy. Under peak load the server draws 900 W. Which of the following is true?",
- o:["The server is not truly redundant at peak load","The server is redundant because capacity totals 1,500 W","The server is redundant if both PSUs share one PDU","The server is redundant because the PSUs are hot-swappable"],a:0,
- e:"In 1+1 redundancy, either PSU alone must carry the full load. If one fails at peak, the survivor (750 W) can't supply 900 W. Use larger PSUs or cap power.",
- w:["","Combined capacity only matters while both units work. Redundancy is about surviving the loss of one.","Sharing one PDU actually adds a single point of failure.","Hot-swap lets you replace a unit without downtime, but doesn't add capacity."]},
-{id:'v-dimm',d:4,obj:'4.2',t:'hwtrouble',
- q:"After a memory upgrade, a server fails POST. The system event log shows the following entry. Which of the following is the MOST likely cause?",
- x:`SEL  0x0041  Memory  Configuration error
-     DIMM population error: RDIMM and LRDIMM detected on CPU1 channels A-D`,
- o:["Incompatible DIMM types installed together","Failed CMOS battery","Insufficient power supply wattage for the new DIMMs","Corrupted boot sector"],a:0,
- e:"Registered and load-reduced DIMMs can't be mixed in one system. Install matching module types (and follow the vendor's population rules for channels and ranks).",
- w:["","A dead CMOS battery resets BIOS settings and time; it doesn't report DIMM type conflicts.","A PSU shortage causes shutdowns under load, not a specific memory configuration error.","The failure happens at POST, before anything reads the boot sector."]},
-{id:'v-cpuready',d:2,obj:'2.5',t:'virtualization',
- q:"Users report that several VMs on one hypervisor host are sluggish. Host CPU utilization is 55%, memory utilization is 60%, and datastore latency is under 2 ms. The VMs show high CPU ready time. Which of the following is the MOST likely cause?",
- o:["Too many vCPUs allocated","Memory ballooning","Storage contention","A failed NIC team member"],a:0,
- e:"CPU ready measures how long a vCPU waits for a physical core. High ready time with moderate host utilization usually means VMs have more vCPUs than they need, so the scheduler struggles to co-schedule them. Right-size vCPUs.",
- w:["","Memory is at 60%, and ballooning would show memory pressure, not CPU ready time.","Datastore latency under 2 ms is healthy.","A NIC problem shows as network throughput or connectivity issues, not CPU scheduling delay."]},
-{id:'v-license',d:2,obj:'2.8',t:'licensing',
- q:"A server has two processors with 16 cores each. The OS is licensed per core, sold in 2-core packs, with a minimum of 8 cores per processor and 16 cores per server. How many 2-core packs are required?",
- o:["16","8","12","32"],a:0,
- e:"License every physical core: 2 × 16 = 32 cores. The minimums (8 per CPU, 16 per server) are already exceeded. 32 cores ÷ 2 per pack = 16 packs.",
- w:["","8 packs = 16 cores, the per-server minimum, but this server has 32 cores.","12 packs = 24 cores, too few.","32 is the core count, not the number of 2-core packs."]},
-{id:'v-bmc',d:3,obj:'3.1',t:'security',
- q:"An audit finds that a rack of servers has BMC/iLO interfaces on the production VLAN with factory-default credentials. Which of the following should the administrator do? (Choose two.)",
- o:["Change the default BMC credentials","Move the BMCs to an isolated management network","Filter BMC traffic with the host operating system firewall","Enable IPMI over LAN on the production VLAN","Disable Secure Boot in the BIOS"],a:[0,1],
- e:"BMCs give full out-of-band control (power, console, firmware). Default credentials must go, and the interfaces belong on a dedicated, access-controlled management network.",
- w:["","","The BMC is an independent controller with its own NIC path; the host OS firewall doesn't see its traffic.","That widens exposure on the production network.","Secure Boot protects the boot chain and is unrelated to BMC exposure."]},
-{id:'v-gfs',d:3,obj:'3.3',t:'dr',
- q:"A company needs to keep daily backups for a week, weekly backups for a month and monthly backups for a year, while reusing media efficiently. Which backup rotation scheme fits?",
- o:["Grandfather-father-son","Tower of Hanoi","First in, first out","Incremental-forever chaining"],a:0,
- e:"GFS keeps three tiers: sons (daily), fathers (weekly) and grandfathers (monthly), each retained on its own schedule, which matches the requirement directly.",
- w:["","Tower of Hanoi uses an exponential rotation pattern, not fixed daily/weekly/monthly tiers.","FIFO overwrites the oldest media and doesn't keep long-term monthly copies.","Incremental forever is a backup method, not a media rotation and retention scheme."]},
-{id:'v-rebuild',d:4,obj:'4.3',t:'storage',
- q:"A technician hot-swaps a failed drive in a RAID 5 array, but the array stays degraded and no rebuild starts. Given the controller log, which of the following is the MOST likely cause?",
- x:`ctrl0: PD 0:1:3 inserted (SAS SSD 1.92TB)
-ctrl0: PD 0:1:3 not eligible for rebuild: capacity 1.92TB < required 1.96TB
-ctrl0: VD 0 state Degraded`,
- o:["The replacement drive is too small","RAID 5 can't rebuild while online","A second drive has failed","The controller's cache battery has failed"],a:0,
- e:"A replacement must be at least as large as the array members. The new 1.92 TB drive is smaller than the 1.96 TB members, so the controller won't use it. Install a drive of equal or greater capacity.",
- w:["","RAID 5 rebuilds online routinely.","A second failure would leave the array offline, not merely degraded.","A failed cache battery affects write-back caching performance, not rebuild eligibility."]},
-{id:'v-inodes',d:4,obj:'4.4',t:'ostrouble',
- q:"An application on a Linux server fails with 'No space left on device' when writing small session files. Given the output, which of the following is the MOST likely cause?",
- x:`$ df -h /var
-Filesystem      Size  Used Avail Use% Mounted on
-/dev/sdb1       200G   78G  122G  39% /var
-$ df -i /var
-Filesystem      Inodes  IUsed IFree IUse% Mounted on
-/dev/sdb1     13M      13M     0  100% /var`,
- o:["Inode exhaustion","Disk quota exceeded","Read-only filesystem","Misaligned partition"],a:0,
- e:"There are 122 GB free, but every inode is used. Each file needs an inode, so millions of tiny session files exhaust them. Clean up old files and consider a filesystem with more inodes.",
- w:["","A quota error says 'Disk quota exceeded', not 'No space left'.","A read-only mount gives 'Read-only file system' errors.","Misalignment hurts performance; it doesn't stop writes."]}
-];
-
-/* ===== Linux+ XK0-006 ===== */
-const BANK_LINUX = [
-{id:'l-reload',d:2,obj:'2.1',t:'systemd',
- q:"An administrator edits /etc/systemd/system/app.service to change ExecStart, then runs `systemctl restart app`. The service still starts with the old command. Which command should the administrator run before restarting?",
- o:["systemctl daemon-reload","systemctl reset-failed","systemctl reenable app","systemctl isolate app"],a:0,
- e:"systemd caches unit files. After editing one, daemon-reload makes systemd re-read unit files, so the next restart uses the new ExecStart.",
- w:["","reset-failed only clears a unit's failed state.","reenable recreates symlinks for boot targets; it doesn't reload the changed definition.","isolate switches targets and stops other units, which is dangerous and irrelevant here."]},
-{id:'l-selinux',d:3,obj:'3.2',t:'mac',
- q:"After moving website files from /home/web to /srv/www, Apache returns 403 Forbidden. File permissions are 644 and directories 755, and the firewall allows HTTP. Given the output, which of the following is the MOST likely cause?",
- x:`$ getenforce
-Enforcing
-$ ls -Z /srv/www/index.html
-unconfined_u:object_r:user_home_t:s0 /srv/www/index.html`,
- o:["Incorrect SELinux file context","Insufficient file permissions","Firewall blocking port 80","Apache user missing from a group"],a:0,
- e:"mv keeps the original SELinux label (user_home_t), which httpd may not read. Set the right context with `semanage fcontext -a -t httpd_sys_content_t '/srv/www(/.*)?'` and `restorecon -Rv /srv/www`.",
- w:["","644/755 already grant read access to others.","A firewall block would cause a timeout, not a 403 from Apache.","Others can already read the files, so group membership doesn't matter."]},
-{id:'l-nmcli',d:1,obj:'1.4',t:'networking',
- q:"A server uses NetworkManager. An administrator must assign 10.20.0.15/24 to connection 'ens192' so that the setting survives reboots. Which command should the administrator use?",
- o:["nmcli con mod ens192 ipv4.addresses 10.20.0.15/24 ipv4.method manual","ip addr add 10.20.0.15/24 dev ens192","ifconfig ens192 10.20.0.15 netmask 255.255.255.0","nmcli dev show ens192 ipv4.addresses 10.20.0.15/24"],a:0,
- e:"nmcli connection modify writes the change to the connection profile, so it persists. Bring it up with `nmcli con up ens192`. The ip and ifconfig commands change runtime state only.",
- w:["","ip addr add is runtime-only and is lost on reboot or reconnect.","ifconfig is deprecated and also runtime-only.","nmcli device show displays information; it doesn't set addresses."]},
-{id:'l-dpkg',d:1,obj:'1.5',t:'packages',
- q:"On a Debian system, an administrator needs to determine which installed package provided the file /usr/bin/ssh. Which command should be used?",
- o:["dpkg -S /usr/bin/ssh","dpkg -L /usr/bin/ssh","apt show /usr/bin/ssh","apt-cache policy ssh"],a:0,
- e:"dpkg -S searches installed packages for a file path and returns the owning package (openssh-client).",
- w:["","dpkg -L lists the files a given package installed; it takes a package name.","apt show displays package metadata by package name, not file path.","apt-cache policy shows installed and candidate versions, not file ownership."]},
-{id:'l-script',d:4,obj:'4.1',t:'scripting',
- q:"What does the following script do?",
- x:`#!/bin/bash
-for f in /var/log/app/*.log; do
-  if [ "$(stat -c %s "$f")" -gt 1048576 ]; then
-    gzip "$f"
-  fi
-done`,
- o:["Compresses each log larger than 1 MiB","Compresses each log smaller than 1 MiB","Compresses logs modified in the last day","Bundles all logs into one archive"],a:0,
- e:"stat -c %s prints the size in bytes; -gt 1048576 means larger than 1 MiB. gzip compresses each matching file in place, replacing it with file.log.gz.",
- w:["","-gt means greater than.","The test checks size (%s), not modification time.","gzip compresses files individually; tar would bundle them."]},
-{id:'l-volume',d:2,obj:'2.4',t:'containers',
- q:"A database container loses all of its data whenever it is removed and recreated from the same image. Which of the following should the administrator do?",
- o:["Mount a named volume for the data path","Raise the container's memory limit","Run the container in privileged mode","Rebuild the image with a larger layer"],a:0,
- e:"A container's writable layer is deleted with the container. A named volume (or bind mount) on the database's data directory keeps the data outside the container lifecycle.",
- w:["","Memory limits don't affect persistence.","Privileged mode grants host capabilities but doesn't persist data.","Image layers are read-only templates; runtime writes still land in the disposable writable layer."]},
-{id:'l-revert',d:4,obj:'4.3',t:'git',
- q:"A developer pushed a bad commit to a shared main branch that teammates have already pulled. The developer must undo its changes without rewriting history. Which command should be used?",
- o:["git revert HEAD","git reset --hard HEAD~1","git commit --amend","git checkout HEAD~1"],a:0,
- e:"git revert creates a new commit that applies the inverse of the bad one, so shared history stays intact and teammates can pull normally.",
- w:["","reset --hard rewrites history, and pushing it forces divergence for everyone who already pulled.","--amend also rewrites the last commit.","checkout HEAD~1 just moves to a detached HEAD; it doesn't undo anything on the branch."]},
-{id:'l-iowait',d:5,obj:'5.3',t:'troubleshooting',
- q:"Users report that a Linux server is extremely slow. Based on the output, which of the following is the MOST likely cause?",
- x:`top - 10:41:07 up 12 days, load average: 14.21, 13.80, 12.95
-%Cpu(s):  4.1 us,  2.0 sy,  0.0 ni,  8.6 id, 85.1 wa,  0.0 hi,  0.2 si
-MiB Mem :  64218.4 total,  21004.6 free,  18122.0 used,  25091.8 buff/cache
-MiB Swap:   8192.0 total,   8192.0 free,      0.0 used.`,
- o:["Disk I/O bottleneck","CPU saturation","Memory exhaustion and swapping","Network congestion"],a:0,
- e:"85% iowait with very little user/system CPU means processes are blocked waiting on storage. Processes in uninterruptible I/O wait also count toward the load average. Use iostat and iotop to find the busy device and process.",
- w:["","User and system CPU together are only about 6%.","Plenty of free memory, and zero swap in use.","Network waits don't show as iowait."]},
-{id:'l-initramfs',d:5,obj:'5.1',t:'boot',
- q:"After a kernel update, a server whose root filesystem is on LVM drops to an emergency shell with: `Cannot open root device /dev/mapper/vg0-root`. Booting the previous kernel works. Which of the following should the administrator do?",
- o:["Regenerate the new kernel's initramfs","Reinstall GRUB to the boot disk","Run fsck on the root logical volume","Reset the root password in single-user mode"],a:0,
- e:"The old kernel boots, so the disk, LVM and filesystem are fine. The new kernel's initramfs lacks the LVM components needed to activate vg0 before mounting root. Rebuild it (dracut -f for that kernel version, or update-initramfs).",
- w:["","GRUB loads the new kernel fine; the failure comes after, when root can't be found.","The same filesystem mounts under the old kernel, so it isn't corrupt.","Authentication isn't involved in mounting the root device."]},
-{id:'l-sudo',d:2,obj:'2.2',t:'users',
- q:"User 'deploy' must be able to restart nginx without receiving any other root privileges. Which of the following should the administrator add with visudo?",
- o:["deploy ALL=(root) /usr/bin/systemctl restart nginx","deploy ALL=(ALL:ALL) ALL","%wheel ALL=(ALL) NOPASSWD: ALL","deploy ALL=(root) /usr/bin/systemctl"],a:0,
- e:"Least privilege: allow exactly one command line as root. Listing the full command with arguments stops deploy from running other systemctl actions.",
- w:["","That grants full root to deploy.","That gives every wheel member passwordless root, and deploy isn't even named.","Without arguments, deploy could run any systemctl action, such as stopping other services."]},
-{id:'l-firewalld',d:3,obj:'3.3',t:'firewall',
- q:"An administrator runs `firewall-cmd --permanent --add-service=https`, but clients still can't reach the server on TCP 443. `firewall-cmd --list-services` does not show https. What should the administrator do?",
- o:["firewall-cmd --reload","systemctl restart httpd","iptables -F","setenforce 0"],a:0,
- e:"--permanent writes to the saved configuration but doesn't change the running rules. --reload applies the permanent config (or add the rule again without --permanent for immediate effect).",
- w:["","The web server isn't the problem; the firewall rule isn't active.","Flushing iptables under firewalld removes all filtering, which is unsafe, and firewalld would rewrite the rules anyway.","SELinux isn't what's blocking a firewall port."]}
-];
-
-/* ===== AFOQT (Form T style: five options) ===== */
-const BANK_AFOQT = [
-{id:'a-va1',d:1,obj:'VA',t:'va',q:"PILOT is to COCKPIT as CHEF is to",o:["kitchen","restaurant","menu","stove","waiter"],a:0,e:"The cockpit is the pilot's workspace; the kitchen is the chef's workspace.",w:["","A restaurant is the whole business, not the chef's specific workspace.","A menu is a product of the work, not where it's done.","A stove is a tool, like a control yoke, not the workspace.","A waiter is a coworker."]},
-{id:'a-va2',d:1,obj:'VA',t:'va',q:"CANVAS is to PAINTER as",o:["marble is to sculptor","brush is to artist","stage is to audience","book is to reader","chisel is to woodcarver"],a:0,e:"A canvas is the material a painter works on; marble is the material a sculptor works on.",w:["","A brush is a tool, not the material worked on.","An audience watches; it doesn't work the stage.","A reader consumes a book rather than creating from it.","A chisel is a tool, not the material worked on."]},
-{id:'a-va3',d:1,obj:'VA',t:'va',q:"OBSTINATE is to FLEXIBLE as",o:["timid is to bold","happy is to glad","loud is to noisy","quick is to rapid","brave is to heroic"],a:0,e:"Obstinate (stubborn) and flexible are antonyms; timid and bold are antonyms.",w:["","Synonyms, not opposites.","Synonyms.","Synonyms.","Near-synonyms differing in degree."]},
-{id:'a-va4',d:1,obj:'VA',t:'va',q:"THERMOMETER is to TEMPERATURE as ALTIMETER is to",o:["altitude","airspeed","heading","attitude","humidity"],a:0,e:"A thermometer indicates temperature; an altimeter indicates altitude.",w:["","Airspeed comes from the airspeed indicator.","Heading comes from the heading indicator or compass.","Attitude comes from the attitude indicator. Watch for altitude vs attitude.","Humidity is measured by a hygrometer."]},
-{id:'a-va5',d:1,obj:'VA',t:'va',q:"SPARK is to CONFLAGRATION as",o:["drizzle is to downpour","fire is to smoke","rain is to cloud","wind is to sail","thunder is to lightning"],a:0,e:"A spark is a small beginning of a huge fire; a drizzle is a small version of a downpour. The relationship is degree: small to large of the same thing.",w:["","Smoke is a product of fire, not a larger fire.","Clouds produce rain; that's cause, not degree.","Wind pushes a sail: function.","Lightning causes thunder; that's cause and effect, in reverse order."]},
-{id:'a-va6',d:1,obj:'VA',t:'va',q:"GERMANE is to RELEVANT as",o:["candid is to frank","prudent is to reckless","verbose is to terse","lucid is to murky","placid is to turbulent"],a:0,e:"Germane means relevant (synonyms); candid means frank.",w:["","Antonyms.","Antonyms.","Antonyms.","Antonyms."]},
-{id:'a-wk1',d:3,obj:'WK',t:'wk',q:"ACRIMONIOUS most nearly means",o:["bitter","generous","ancient","boisterous","cautious"],a:0,e:"Acrimonious describes bitter, angry speech or relations (acrid = sharp).",w:["","","","",""]},
-{id:'a-wk2',d:3,obj:'WK',t:'wk',q:"EPHEMERAL most nearly means",o:["short-lived","everlasting","ethereal","spiritual","fragile"],a:0,e:"Ephemeral means lasting a very short time.",w:["","The opposite.","Ethereal means delicate or heavenly; a sound-alike trap.","Unrelated.","Fragile things may not last, but the word is about duration."]},
-{id:'a-wk3',d:3,obj:'WK',t:'wk',q:"MITIGATE most nearly means",o:["lessen","provoke","migrate","intensify","mediate"],a:0,e:"To mitigate is to make less severe.",w:["","Unrelated.","A sound-alike trap.","The opposite.","Mediate means to negotiate between parties; another sound-alike."]},
-{id:'a-wk4',d:3,obj:'WK',t:'wk',q:"TACITURN most nearly means",o:["reserved","talkative","tactful","stubborn","cheerful"],a:0,e:"Taciturn means habitually silent or reserved in speech.",w:["","The opposite.","Tactful shares the 'tac-' sound but means diplomatic.","",""]},
-{id:'a-wk5',d:3,obj:'WK',t:'wk',q:"UBIQUITOUS most nearly means",o:["omnipresent","unique","scarce","concealed","unidentified"],a:0,e:"Ubiquitous means present everywhere.",w:["","Unique shares the 'u' sound but means one of a kind.","The opposite.","",""]},
-{id:'a-wk6',d:3,obj:'WK',t:'wk',q:"SAGACIOUS most nearly means",o:["wise","foolish","sorrowful","boastful","lengthy"],a:0,e:"Sagacious means having keen judgment (a sage).",w:["","The opposite.","'Sag' doesn't mean sad.","",""]},
-{id:'a-rc1',d:5,obj:'RC',t:'rc',
- q:"According to the passage, why can an aircraft with high wing loading be uncomfortable in turbulence but still be preferred for some missions?",
- x:`Wing loading is the ratio of an aircraft's weight to its wing area. An aircraft with low wing loading has a large wing relative to its weight, which lets it take off and land at slower speeds and turn tightly. The same large wing, however, reacts strongly to every gust, making the ride rough. High wing loading produces the reverse: the aircraft needs longer runways and higher approach speeds, but its smaller wing responds less to vertical gusts, giving a steadier ride at high speed and low altitude. Designers therefore choose wing loading to match the mission rather than seeking a single ideal value.`,
- o:["Ground handling suffers, but the ride is steadier at speed","It turns more tightly, which matters more than comfort","It lands at slower speeds, saving runway length","It reacts strongly to gusts, which improves maneuverability","Designers always prefer the highest possible wing loading"],a:0,
- e:"The passage says high wing loading means longer runways and faster approaches (a ground-handling cost) but a steadier ride at high speed and low altitude because the smaller wing responds less to gusts.",
- w:["","Tight turns come from LOW wing loading.","Slow landings also come from LOW wing loading.","Strong gust reaction is the LOW wing loading drawback.","The passage says designers match wing loading to the mission rather than maximizing it."]},
-{id:'a-rc2',d:5,obj:'RC',t:'rc',
- q:"Which of the following statements is BEST supported by the passage?",
- x:`Early radar sets of the 1930s operated at long wavelengths because the vacuum tubes of the day could not generate strong signals at higher frequencies. Long wavelengths required enormous antennas and produced coarse images that could detect a formation of aircraft but not tell one plane from another. The cavity magnetron, developed in 1940, generated powerful microwaves at short wavelengths. This allowed antennas small enough to fit in an aircraft's nose and produced images sharp enough to pick out a submarine's periscope.`,
- o:["Shorter wavelengths enabled smaller antennas and finer detail","The magnetron was invented before long-wave radar","Long-wave radar could identify individual aircraft","Vacuum tubes of the 1930s easily produced high-frequency signals","Airborne radar predates the cavity magnetron"],a:0,
- e:"The passage links the magnetron's short wavelengths to both smaller antennas (fitting in an aircraft nose) and sharper images (detecting a periscope).",
- w:["","The magnetron came in 1940, after the 1930s sets.","Long-wave sets could detect formations, not tell one plane from another.","The passage says the tubes could NOT generate strong high-frequency signals.","Airborne sets became practical because of the magnetron, so they didn't predate it."]},
-{id:'a-sj1',d:6,obj:'SJ',t:'sj',
- q:"You are a newly assigned lieutenant leading a maintenance flight. During a team meeting, an experienced master sergeant openly disagrees with your new scheduling plan in front of the airmen. What is the MOST effective response?",
- o:["Thank them for the input and discuss it privately afterward","Firmly restate that the plan is final and continue the meeting","Abandon the plan immediately to avoid conflict","Report the master sergeant to your commander after the meeting","Ask the airmen to vote on whose plan to use"],a:0,
- e:"Effective leaders keep authority and respect intact by acknowledging the concern in the moment, then talking candidly in private, where the NCO's experience can improve the plan without undermining either leader in front of the team.",
- w:["","Shutting down an experienced NCO publicly damages trust and may ignore valid concerns.","Abandoning a plan to avoid conflict signals weak leadership and may discard a sound plan.","Escalating before talking to the person directly skips the obvious first step.","Putting the decision to a vote abdicates the leader's responsibility."]},
-{id:'a-sj2',d:6,obj:'SJ',t:'sj',
- q:"You discover that a peer officer has been leaving early several days a week and asking a junior airman to cover for them. The airman seems uncomfortable. What is the MOST effective response?",
- o:["Talk with the peer directly about the behavior and its impact","Ignore it because it's not your flight","Tell the airman to stop covering for them and say nothing to the peer","Post about it anonymously on a unit forum","Start leaving early yourself to keep things fair"],a:0,
- e:"Addressing it directly and privately with the peer is the most effective first step. It respects the peer, protects the airman from being put in an unfair position, and escalates only if the behavior continues.",
- w:["","Integrity issues that affect airmen are everyone's concern.","That leaves the airman exposed without fixing the cause.","Anonymous public posting is unprofessional and corrosive.","That compounds the misconduct."]},
-{id:'a-ps1',d:7,obj:'PS',t:'ps',
- q:"Sound travels fastest through which of the following?",
-o:["Steel","Water","Air","Helium gas","A vacuum"],a:0,e:"Sound speed depends on how stiff the medium is relative to its density. Solids like steel carry sound fastest (about 5,900 m/s), then liquids (water about 1,480 m/s), then gases.",w:["","Water is fast, but slower than steel.","Air is about 343 m/s.","Helium is faster than air but far slower than solids.","Sound cannot travel through a vacuum."]},
-{id:'a-ps2',d:7,obj:'PS',t:'ps',
- q:"A 2,000 kg vehicle traveling at 15 m/s and a 1,000 kg vehicle traveling at 25 m/s are compared. Which statement about their momentum is correct?",
- o:["The 2,000 kg vehicle has more momentum","The 1,000 kg vehicle has more momentum","They have equal momentum","Momentum can't be compared without acceleration","The faster vehicle always has more momentum"],a:0,
- e:"p = mv. 2,000 × 15 = 30,000 kg·m/s versus 1,000 × 25 = 25,000 kg·m/s, so the heavier vehicle has more.",
- w:["","25,000 is less than 30,000.","30,000 ≠ 25,000.","Momentum needs only mass and velocity.","Mass matters as much as speed."]},
-{id:'a-ps3',d:7,obj:'PS',t:'ps',
- q:"A solution has a pH of 3. Compared with a solution of pH 5, it is",
- o:["100 times more acidic","2 times more acidic","20 times more acidic","100 times less acidic","equally acidic"],a:0,
- e:"pH is logarithmic: each unit is a factor of 10 in hydrogen-ion concentration. Two units apart means 10² = 100 times more acidic (lower pH is more acidic).",
- w:["","That treats pH as linear.","That multiplies instead of using powers of 10.","Lower pH is MORE acidic.",""]},
-{id:'a-ai1',d:9,obj:'AI',t:'ai',
- q:"In a conventional aircraft, pushing the control stick forward causes the elevator to move",
- o:["down, pitching the nose down","up, pitching the nose down","down, pitching the nose up","up, pitching the nose up","left, yawing the nose to the left"],a:0,
- e:"Stick forward deflects the elevator down, which raises the tail and pitches the nose down.",
- w:["","An up elevator lowers the tail and raises the nose.","A down elevator lowers the nose, not raises it.","That's stick back.","Yaw is controlled by the rudder pedals."]},
-{id:'a-ai2',d:9,obj:'AI',t:'ai',
- q:"As an aircraft's gross weight increases, its stall speed",
- o:["increases","decreases","stays the same","drops to zero at cruise altitude","depends only on engine power"],a:0,
- e:"A heavier aircraft needs more lift, and therefore more airspeed at the critical angle of attack, so stall speed rises (roughly with the square root of the weight ratio).",
- w:["","","Stall angle of attack is constant, but stall speed changes with weight.","",""]},
-{id:'a-ai3',d:9,obj:'AI',t:'ai',
- q:"Which control surface primarily controls an aircraft's rotation about its vertical (yaw) axis?",
- o:["Rudder","Ailerons","Elevator","Flaps","Trim tabs"],a:0,
- e:"The rudder on the vertical stabilizer yaws the nose left or right around the vertical axis.",
- w:["","Ailerons roll the aircraft about the longitudinal axis.","The elevator pitches about the lateral axis.","Flaps increase lift and drag for takeoff and landing.","Trim tabs relieve control pressure."]}
-];
-
+const QB_VER = {"afoqt": "3aabd2dbdb", "ccna": "2284ac6554", "cysa": "c09e3f7db7", "linux": "0db018a35f", "netplus": "ae4c15ac23", "secplus": "a27842535d", "server": "5d342ce493"};
 /* ---------- Fresh-numbers generators ----------
    Each call builds a brand-new instance: new addresses, VLANs, priorities, times, and for the
    "flip" families (PoE, trunk) a different underlying cause, so the answer can't be remembered. */
@@ -1711,7 +703,6 @@ const EXAMS = {
     scale: {min: 100, max: 900, pass: 720},
     domains: {1: {n: 'Networking Concepts', s: 'Concepts', w: .23}, 2: {n: 'Network Implementation', s: 'Implementation', w: .20}, 3: {n: 'Network Operations', s: 'Operations', w: .19}, 4: {n: 'Network Security', s: 'Security', w: .14}, 5: {n: 'Network Troubleshooting', s: 'Troubleshooting', w: .24}},
     topics: {switching: T('Switching, VLANs & trunks', .25), stp: T('Spanning tree', .25), subnetting: T('Subnetting & addressing', .45), tools: T('Diagnostic tools', .35), physical: T('Cabling & interfaces', .35), performance: T('Performance & QoS', .40), security: T('Security controls', .45), wireless: T('Wireless', .50), method: T('Troubleshooting method', .50), dhcp: T('DHCP', .55), routing: T('Routing & NAT', .55), attacks: T('Attacks & mitigations', .55), dns: T('DNS & time services', .60), ports: T('Ports & protocols', .60), architecture: T('Architecture, cloud & appliances', .60), dr: T('Disaster recovery', .65), remote: T('Remote access & mgmt', .65), monitoring: T('Monitoring', .70)},
-    bank: BANK_NETPLUS,
     fams: {subnetting: ['subnet', 'prefix'], routing: ['lpm'], stp: ['stp'], dr: ['rpo', 'mt'], physical: ['poe'], switching: ['trunk']},
     famById: {'v2-lpm': 'lpm', 'v2-stp-root': 'stp', 'v2-vlsm': 'prefix', 'v2-host19': 'subnet', 'v2-same28': 'subnet', 'v2-backup': 'rpo', 'v2-mttr': 'mt', 'v2-poe-class': 'poe', 'v2-vlan-db': 'trunk', 'v2-native': 'trunk'},
     famMeta: {}
@@ -1721,14 +712,14 @@ const EXAMS = {
     scale: {min: 100, max: 900, pass: 750},
     domains: {1: {n: 'General Security Concepts', s: 'General Concepts', w: .12}, 2: {n: 'Threats, Vulnerabilities, and Mitigations', s: 'Threats & Mitigations', w: .22}, 3: {n: 'Security Architecture', s: 'Architecture', w: .18}, 4: {n: 'Security Operations', s: 'Operations', w: .28}, 5: {n: 'Security Program Management and Oversight', s: 'Program Oversight', w: .20}},
     topics: {controls: T('Security controls'), crypto: T('Cryptography & PKI'), threats: T('Threat actors & attacks'), mitigations: T('Mitigation techniques'), architecture: T('Architecture models'), resilience: T('Resilience & recovery'), iam: T('Identity & access'), ir: T('Incident response'), monitoring: T('Monitoring & alerts'), vulnmgmt: T('Vulnerability management'), risk: T('Risk management'), governance: T('Governance & compliance')},
-    bank: BANK_SECPLUS, fams: {risk: ['ale']}, famById: {}, famMeta: {}
+    fams: {risk: ['ale']}, famById: {}, famMeta: {}
   },
   ccna: {
     name: 'CCNA', code: '200-301 v1.1', vendor: 'Cisco', style: 'cisco', accent: 'd3', pace: 65,
     scale: {min: 300, max: 1000, pass: 825, passNote: "Cisco doesn't publish a cut score; about 825 is the common estimate."},
     domains: {1: {n: 'Network Fundamentals', s: 'Fundamentals', w: .20}, 2: {n: 'Network Access', s: 'Network Access', w: .20}, 3: {n: 'IP Connectivity', s: 'IP Connectivity', w: .25}, 4: {n: 'IP Services', s: 'IP Services', w: .10}, 5: {n: 'Security Fundamentals', s: 'Security', w: .15}, 6: {n: 'Automation and Programmability', s: 'Automation', w: .10}},
     topics: {ipv4: T('IPv4 addressing & subnetting', .45), ipv6: T('IPv6'), vlans: T('VLANs & trunking', .35), stp: T('Spanning tree', .35), etherchannel: T('EtherChannel'), wireless: T('Wireless & WLCs'), routing: T('Routing & route selection'), ospf: T('OSPFv2'), nat: T('NAT'), services: T('IP services (DHCP, NTP, SNMP)'), acl: T('ACLs'), l2sec: T('Layer 2 security'), automation: T('Automation & APIs')},
-    bank: BANK_CCNA, fams: {ipv4: ['subnet', 'prefix'], routing: ['lpm'], stp: ['stp'], vlans: ['trunk'], acl: ['wildcard']}, famById: {},
+    fams: {ipv4: ['subnet', 'prefix'], routing: ['lpm'], stp: ['stp'], vlans: ['trunk'], acl: ['wildcard']}, famById: {},
     famMeta: {subnet: {d: 1, obj: '1.6', t: 'ipv4'}, prefix: {d: 1, obj: '1.6', t: 'ipv4'}, lpm: {d: 3, obj: '3.2', t: 'routing'}, stp: {d: 2, obj: '2.5', t: 'stp'}, trunk: {d: 2, obj: '2.2', t: 'vlans'}, wildcard: {d: 5, obj: '5.6', t: 'acl'}}
   },
   cysa: {
@@ -1736,14 +727,14 @@ const EXAMS = {
     scale: {min: 100, max: 900, pass: 750},
     domains: {1: {n: 'Security Operations', s: 'Security Ops', w: .34}, 2: {n: 'Vulnerability Management', s: 'Vuln Mgmt', w: .26}, 3: {n: 'Incident Response and Management', s: 'Incident Response', w: .24}, 4: {n: 'Reporting and Communication', s: 'Reporting', w: .16}},
     topics: {logs: T('Log & alert analysis'), intel: T('Threat intel & frameworks'), vulnscan: T('Scanning & validation'), prioritization: T('Prioritization & CVSS'), ir: T('IR process'), forensics: T('Forensics & evidence'), reporting: T('Metrics & reporting')},
-    bank: BANK_CYSA, fams: {}, famById: {}, famMeta: {}
+    fams: {}, famById: {}, famMeta: {}
   },
   server: {
     name: 'Server+', code: 'SK0-005', vendor: 'CompTIA', style: 'comptia', accent: 'd2', pace: 60,
     scale: {min: 100, max: 900, pass: 750},
     domains: {1: {n: 'Server Hardware Installation and Management', s: 'Hardware', w: .18}, 2: {n: 'Server Administration', s: 'Administration', w: .30}, 3: {n: 'Security and Disaster Recovery', s: 'Security & DR', w: .24}, 4: {n: 'Troubleshooting', s: 'Troubleshooting', w: .28}},
     topics: {hardware: T('Hardware & power'), storage: T('Storage & RAID'), virtualization: T('Virtualization'), licensing: T('Licensing'), osadmin: T('OS administration'), security: T('Server security'), dr: T('Backup & DR'), hwtrouble: T('Hardware troubleshooting'), ostrouble: T('OS & software troubleshooting')},
-    bank: BANK_SERVER, fams: {storage: ['raid'], dr: ['rpo', 'mt']}, famById: {},
+    fams: {storage: ['raid'], dr: ['rpo', 'mt']}, famById: {},
     famMeta: {raid: {d: 1, obj: '1.2', t: 'storage'}, rpo: {d: 3, obj: '3.3', t: 'dr'}, mt: {d: 3, obj: '3.3', t: 'dr'}}
   },
   linux: {
@@ -1751,7 +742,7 @@ const EXAMS = {
     scale: {min: 100, max: 900, pass: 720},
     domains: {1: {n: 'System Management', s: 'System Mgmt', w: .23}, 2: {n: 'Services and User Management', s: 'Services & Users', w: .20}, 3: {n: 'Security', s: 'Security', w: .18}, 4: {n: 'Automation, Orchestration, and Scripting', s: 'Automation', w: .17}, 5: {n: 'Troubleshooting', s: 'Troubleshooting', w: .22}},
     topics: {networking: T('Networking'), packages: T('Packages & repos'), filesystems: T('Storage & filesystems'), systemd: T('systemd & services'), users: T('Users, groups & sudo'), containers: T('Containers'), permissions: T('Permissions & ownership'), mac: T('SELinux & AppArmor'), firewall: T('Firewalls'), scripting: T('Shell scripting'), git: T('Git & IaC'), troubleshooting: T('Performance troubleshooting'), boot: T('Boot troubleshooting')},
-    bank: BANK_LINUX, fams: {permissions: ['perm']}, famById: {}, famMeta: {}
+    fams: {permissions: ['perm']}, famById: {}, famMeta: {}
   },
   afoqt: {
     name: 'AFOQT', code: 'Form T', vendor: 'U.S. Air Force', style: 'afoqt', accent: 'd8', pace: 30,
@@ -1760,10 +751,30 @@ const EXAMS = {
     domains: {1: {n: 'Verbal Analogies', s: 'Verbal Analogies', w: .14, pace: 19}, 2: {n: 'Arithmetic Reasoning', s: 'Arithmetic Reasoning', w: .14, pace: 70}, 3: {n: 'Word Knowledge', s: 'Word Knowledge', w: .14, pace: 12}, 4: {n: 'Math Knowledge', s: 'Math Knowledge', w: .14, pace: 53}, 5: {n: 'Reading Comprehension', s: 'Reading Comp', w: .14, pace: 58}, 6: {n: 'Situational Judgment', s: 'Situational Judgment', w: .08, pace: 131}, 7: {n: 'Physical Science', s: 'Physical Science', w: .07, pace: 30}, 8: {n: 'Table Reading', s: 'Table Reading', w: .08, pace: 11}, 9: {n: 'Aviation Information', s: 'Aviation Info', w: .07, pace: 24}},
     composites: {Verbal: [1, 3, 5], Quantitative: [2, 4]},
     topics: {va: T('Verbal analogies'), ar: T('Arithmetic reasoning'), wk: T('Word knowledge'), mk: T('Math knowledge'), rc: T('Reading comprehension'), sj: T('Situational judgment'), ps: T('Physical science'), tr: T('Table reading'), ai: T('Aviation information')},
-    bank: BANK_AFOQT, fams: {ar: ['arith'], mk: ['math'], tr: ['table']}, famById: {}, famMeta: {}
+    fams: {ar: ['arith'], mk: ['math'], tr: ['table']}, famById: {}, famMeta: {}
+  },
+  asvab: {
+    // CAT-ASVAB subtests. Assembling Objects is left out: it's picture-only and most services don't score it.
+    name: 'ASVAB', code: 'CAT-ASVAB', vendor: 'U.S. DoD', style: 'asvab', accent: 'd9', pace: 60, nOpts: 4,
+    scale: {min: 0, max: 100, pass: null, unit: '%'},
+    note: 'Starts at zero and rises only on sure, correct, well-explained answers. Accuracy estimate, not an AFQT percentile. The AFQT is built from Arithmetic Reasoning, Math Knowledge, Word Knowledge and Paragraph Comprehension.',
+    domains: {1: {n: 'General Science', s: 'General Science', w: .08, pace: 40}, 2: {n: 'Arithmetic Reasoning', s: 'Arithmetic Reasoning', w: .16, pace: 110}, 3: {n: 'Word Knowledge', s: 'Word Knowledge', w: .14, pace: 36}, 4: {n: 'Paragraph Comprehension', s: 'Paragraph Comp', w: .14, pace: 130}, 5: {n: 'Mathematics Knowledge', s: 'Math Knowledge', w: .16, pace: 100}, 6: {n: 'Electronics Information', s: 'Electronics Info', w: .08, pace: 40}, 7: {n: 'Auto Information', s: 'Auto Info', w: .08, pace: 40}, 8: {n: 'Shop Information', s: 'Shop Info', w: .08, pace: 40}, 9: {n: 'Mechanical Comprehension', s: 'Mechanical Comp', w: .08, pace: 85}},
+    composites: {AFQT: [2, 3, 4, 5]},
+    topics: {gs: T('General science'), ar: T('Arithmetic reasoning'), wk: T('Word knowledge'), pc: T('Paragraph comprehension'), mk: T('Mathematics knowledge'), ei: T('Electronics information'), auto: T('Auto information'), shop: T('Shop information'), mc: T('Mechanical comprehension')},
+    fams: {ar: ['arith'], mk: ['math']}, famById: {},
+    famMeta: {arith: {d: 2, obj: 'AR', t: 'ar'}, math: {d: 5, obj: 'MK', t: 'mk'}}
+  },
+  securityx: {
+    // The capstone of the CompTIA security path (formerly CASP+). Pass/fail only: there is no scaled score.
+    name: 'SecurityX', code: 'CAS-005', vendor: 'CompTIA', style: 'comptia', accent: 'd7', pace: 110,
+    scale: {min: 0, max: 100, pass: null, unit: '%'},
+    note: 'SecurityX is scored pass/fail with no published scaled score, so this is an accuracy estimate. Starts at zero and rises only on sure, correct answers with a Claude reasoning grade of 2/3+.',
+    domains: {1: {n: 'Governance, Risk, and Compliance', s: 'GRC', w: .20}, 2: {n: 'Security Architecture', s: 'Architecture', w: .27}, 3: {n: 'Security Engineering', s: 'Engineering', w: .31}, 4: {n: 'Security Operations', s: 'Operations', w: .22}},
+    topics: {governance: T('Governance & compliance'), risk: T('Risk management'), threatmodel: T('Threat modeling'), aigov: T('AI adoption & security'), resilience: T('Resilient architecture'), zerotrust: T('Zero trust & segmentation'), cloud: T('Cloud & hybrid security'), iam: T('Identity & access'), hardening: T('Endpoint & server hardening'), specialized: T('OT, ICS & embedded'), crypto: T('Advanced cryptography & PKI'), automation: T('Automation & scripting'), monitoring: T('Monitoring & detection'), vulns: T('Vulnerability & attack analysis'), hunting: T('Threat hunting & intel'), ir: T('Incident response & forensics')},
+    fams: {}, famById: {}, famMeta: {}
   }
 };
-const EXAM_ORDER = ['netplus', 'secplus', 'ccna', 'cysa', 'server', 'linux', 'afoqt'];
+const EXAM_ORDER = ['netplus', 'secplus', 'ccna', 'cysa', 'server', 'linux', 'securityx', 'afoqt', 'asvab'];
 const GEN = {subnet: genSubnet, prefix: genPrefix, lpm: genLpm, stp: genStp, rpo: genRpo, mt: genMt, poe: genPoe, trunk: genTrunk,
   wildcard: genWildcard, ale: genAle, raid: genRaid, perm: genPerm, table: genTable, arith: genArith, math: genMath};
 
@@ -1796,6 +807,7 @@ const letters = arr => arr.map(i => L[i]).join(', ');
 /* ---------- State: S.g = global (XP, streaks, quests, mode), S.ex[id] = one exam's progress ---------- */
 const LS = 'packet-run-v4', LS_OLD = 'netplus-packet-run-v1';
 const E = () => EXAMS[S.g.cur];
+const SUB = e => e.style === 'afoqt' || e.style === 'asvab'; // subtest-based exams, not objective-based
 const X = () => S.ex[S.g.cur];
 function snapDom(x, id) { const o = {}; for (const k in EXAMS[id].domains) o[k] = x.dom[k].m; return o; }
 function readyOf(id, x) { const ex = EXAMS[id]; let v = 0; for (const k in ex.domains) v += ex.domains[k].w * x.dom[k].m; return v; }
@@ -1838,7 +850,7 @@ function normX(id, s) {
   }
   if (!o.cal || typeof o.cal !== 'object') o.cal = {sure: 0, right: 0};
   if (o.current && !Array.isArray(o.current.sel)) o.current = null;
-  o.queue = o.queue.filter(r => r && (r.src || r.id)).map(r => r.src ? r : {src: r.id, due: r.due, t: (ex.bank.find(b => b.id === r.id) || {}).t, fam: ex.famById[r.id] || null});
+  o.queue = o.queue.filter(r => r && (r.src || r.id)).map(r => r.src ? r : {src: r.id, due: r.due, t: null, fam: ex.famById[r.id] || null});
   return o;
 }
 function normG(s) { const f = freshG(); if (!s || typeof s !== 'object') return f; const o = Object.assign(f, s, {v: 4}); if (!o.quests || typeof o.quests !== 'object') o.quests = f.quests; if (o.cur && !EXAMS[o.cur]) o.cur = null; if (!Array.isArray(o.rewards)) o.rewards = []; if (typeof o.freezes !== 'number') o.freezes = 1; return o; }
@@ -1880,11 +892,35 @@ function save() {
   }, 900);
 }
 
-let QMAP = {};
+/* ---------- Question banks ----------
+   questions/<exam>.json holds the hand-written starter items plus everything pre-generated offline by
+   scripts/pregen.mjs (new questions and rematch variants). An exam's file loads the first time it's opened;
+   an --inline build embeds the files as <script type="application/json" id="qb-<exam>"> instead. */
+const BANKS = {}, bankLoads = {};
+function loadBank(id) {
+  if (BANKS[id]) return Promise.resolve(BANKS[id]);
+  return bankLoads[id] ||= (async () => {
+    const el = document.getElementById('qb-' + id);
+    let data;
+    if (el) data = JSON.parse(el.textContent);
+    else {
+      const r = await fetch(`questions/${id}.json` + (QB_VER[id] ? '?v=' + QB_VER[id] : ''));
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      data = await r.json();
+    }
+    const qs = Array.isArray(data) ? data : data?.questions;
+    if (!Array.isArray(qs) || !qs.length) throw new Error('empty bank');
+    return (BANKS[id] = qs);
+  })().catch(err => { delete bankLoads[id]; throw err; });
+}
+
+let QMAP = {}, VARS = {};
 function rebuild() {
-  QMAP = {}; if (!S.g.cur) return;
-  for (const q of E().bank) QMAP[q.id] = q;
-  for (const q of X().gen) QMAP[q.id] = q;
+  QMAP = {}; VARS = {}; if (!S.g.cur) return;
+  // VARS[srcId] = pre-written rematch variants of that question.
+  const add = q => { QMAP[q.id] = q; if (q.variant && q.src) (VARS[q.src] ||= []).push(q); };
+  for (const q of BANKS[S.g.cur] || []) add(q);
+  for (const q of X().gen) add(q);
   if (X().current?.inst) QMAP[X().current.inst.id] = X().current.inst;
 }
 rebuild();
@@ -1895,14 +931,19 @@ const famFor = q => q.param || E().famById[q.id] || null;
 const famPick = t => E().fams[t] ? pickOne(E().fams[t]) : null;
 function instFam(fam) {
   if (!fam || !GEN[fam]) return null;
-  for (let i = 0; i < 12; i++) { const q = GEN[fam](); if (q) return Object.assign(q, E().famMeta[fam] || {}); }
+  const n = E().nOpts;
+  for (let i = 0; i < 12; i++) {
+    const q = GEN[fam]();
+    if (!q) continue;
+    if (n && q.o.length > n && q.a === 0) { q.o = q.o.slice(0, n); q.w = q.w.slice(0, n); }
+    return Object.assign(q, E().famMeta[fam] || {});
+  }
   return null;
 }
 
 /* ---------- AI (Claude via sample) ---------- */
 let sample = null, ai = 'pending';
-let genBusy = false, genMsg = '';
-const varPending = new Set(), grading = new Set();
+const grading = new Set();
 const HARD = ['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'];
 function aiErr(e) {
   const code = e && e.code;
@@ -2030,10 +1071,10 @@ function pickNext() {
   const x = X(), N = x.total, lastT = lastHist()?.t;
   for (let i = 0; i < x.queue.length; i++) {
     const r = x.queue[i]; if (r.due > N) continue;
-    const v = x.gen.find(g => g.src === r.src && !x.seen[g.id]);
-    if (v) { x.queue.splice(i, 1); return {id: v.id, kind: 'rematch'}; }
-    if (varPending.has(r.src) && (r.waits || 0) < 3) { r.waits = (r.waits || 0) + 1; r.due = N + 1; continue; }
     x.queue.splice(i, 1); i--;
+    if (!r.t) r.t = Q(r.src)?.t;
+    const v = (VARS[r.src] || []).filter(g => !x.seen[g.id]);
+    if (v.length) return {id: pickOne(v).id, kind: 'rematch'};
     const inst = instFam(r.fam || famPick(r.t));
     if (inst) return {inst, kind: 'rematch'};
     const sib = Object.values(QMAP).filter(q => q.t === r.t && !x.seen[q.id] && q.id !== r.src && !q.variant);
@@ -2059,13 +1100,6 @@ function pickNext() {
   }
   return {id: best.id, kind: 'new'};
 }
-function maybeGenerate() {
-  if (ai !== 'on' || genBusy) return;
-  const weak = weakTopics(3).filter(t => t !== 'tr');
-  const pool = Object.values(QMAP).filter(q => !X().seen[q.id] && !q.variant && !q.param);
-  // Keep the unseen pool stocked so a small starter bank never forces a repeat.
-  if (pool.filter(q => weak.includes(q.t)).length < 3 || pool.length < 10) generate(weak.slice(0, 2), 5);
-}
 
 let tick = 0, autoNext = 0;
 function stopTimers() { clearInterval(tick); tick = 0; clearTimeout(autoNext); autoNext = 0; }
@@ -2078,7 +1112,6 @@ function startQuestion() {
     mode: S.g.mode, limit: limitFor(q), started: Date.now()};
   X().phase = 'q';
   save(); render();
-  maybeGenerate();
 }
 
 let liveItem = null;
@@ -2132,7 +1165,6 @@ function queueRematch(q, c, delay) {
   if (x.queue.some(r => r.src === root)) return;
   const fam = famFor(q);
   x.queue.push({src: root, t: q.t, fam, due: x.total + delay});
-  if (!fam) makeVariant(q, c);
 }
 
 function applyGrade(c, item, g) {
@@ -2163,7 +1195,7 @@ async function grade(c, item) {
   const opts = c.order.map((orig, i) => `${L[i]}. ${q.o[orig]}`).join('\n');
   const prompt = `You grade a ${examLine()} candidate's REASONING, not just their pick. The goal is real understanding that transfers to unfamiliar exam items.
 
-QUESTION (${E().style === 'afoqt' ? 'subtest' : 'objective'} ${q.obj}):
+QUESTION (${SUB(E()) ? 'subtest' : 'objective'} ${q.obj}):
 ${q.q}
 ${q.x ? 'EXHIBIT:\n' + q.x + '\n' : ''}OPTIONS:
 ${opts}
@@ -2187,112 +1219,6 @@ Reply with only JSON: {"score":0,"feedback":"2-3 short sentences in second perso
     grading.delete(c.id);
     applyGrade(c, item, {score: clamp(score, 0, 3), fb: String(r.feedback || '').slice(0, 900), mis: String(r.misconception || '').slice(0, 60)});
   } catch (e) { grading.delete(c.id); c.gradeErr = aiErr(e) || ''; paintCoach(); }
-}
-
-function styleRules() {
-  const e = E(), topics = Object.keys(e.topics).filter(t => t !== 'tr').join(', ');
-  const doms = Object.entries(e.domains).map(([k, d]) => `${k} ${d.n}`).join('; ');
-  if (e.style === 'afoqt') return `Match the AFOQT Form T item formats exactly, by subtest:
-- VA (verbal analogies): "WORD is to WORD as WORD is to" with five single-word options, or "WORD is to WORD as" with five "x is to y" pairs.
-- WK (word knowledge): "WORD most nearly means" with five single-word or short options; include sound-alike traps.
-- AR (arithmetic reasoning): short word problems (rates, percents, ratios, averages, work, fuel) with numeric options.
-- MK (math knowledge): algebra, exponents, geometry, factoring with numeric or expression options.
-- RC (reading comprehension): put an original 90-150 word passage in "x", then ask what is stated, implied or the main idea.
-- SJ (situational judgment): realistic junior-officer leadership scenarios; ask for the MOST effective response, keyed to Air Force leadership values.
-- PS (physical science): high-school physics, chemistry, earth science. AI (aviation information): aircraft controls, aerodynamics, airfield and flight basics.
-- Every item has EXACTLY five options and one correct index in "a". Options are parallel and similar in length. No "all of the above".
-- "e" explains the method in 1-3 sentences; "w" has one short phrase per option ("" for the correct one).
-- Domain numbers: ${doms}. "obj" is the subtest code (VA, AR, WK, MK, RC, SJ, PS, AI). Topic key "t" must be one of: ${topics}.`;
-  const vendorStyle = e.style === 'cisco'
-    ? `- Cisco style: concise stems that often begin "Refer to the exhibit." with IOS CLI output, configs or topology described in text; ask "What is the cause?", "Which command...?", "Which configuration...?".`
-    : `- CompTIA style: third-person stems ("A network technician...", "An administrator...", "A security analyst..."), ending with "Which of the following is the MOST likely cause?", "...should the analyst do FIRST/NEXT?", "...BEST...".`;
-  return `Match the real ${e.name} ${e.code} exam:
-${vendorStyle}
-- Options are SHORT, parallel phrases of similar length. Never put the explanation inside an option.
-- All distractors come from the same concept family and are what a half-understanding would pick. No joke or obviously irrelevant options.
-- No giveaways: the stem must not repeat a key word from the correct option, and the answer must require reasoning from symptoms or an exhibit. Include one realistic red-herring detail.
-- At least half include an exhibit in "x": realistic command output, logs, configs, scan results or tables (plain text with newlines). Otherwise "x" is "".
-- At most one question per batch may be a "Choose two." item: end the stem with "(Choose two.)", give 5 options, and set "a" to an array of two indices. All others have 4 options and a single index in "a".
-- Vary which index is correct. "e" explains the mechanism in 2-3 sentences. "w" has one sentence per option on why it's wrong ("" for correct ones).
-- Domain numbers: ${doms}. "obj" is the exam objective (like "4.2"). Topic key "t" must be one of: ${topics}.`;
-}
-
-function validGen(o) {
-  const e = E();
-  if (!o || typeof o !== 'object') return null;
-  const d = Number(o.d); if (!e.domains[d]) return null;
-  if (typeof o.q !== 'string' || o.q.length < 12) return null;
-  if (!Array.isArray(o.o) || o.o.some(s => typeof s !== 'string' || !s.trim())) return null;
-  const multi = Array.isArray(o.a);
-  if (e.style === 'afoqt' ? (multi || o.o.length !== 5) : o.o.length !== (multi ? 5 : 4)) return null;
-  const aa = (multi ? o.a : [o.a]).map(Number);
-  if (aa.some(v => !Number.isInteger(v) || v < 0 || v >= o.o.length) || new Set(aa).size !== aa.length || (multi && aa.length !== 2)) return null;
-  const lens = o.o.map(s => s.length), maxWrong = Math.max(...lens.filter((_, i) => !aa.includes(i)));
-  if (aa.some(i => lens[i] > maxWrong * 1.35 + 6)) return null;
-  const t = e.topics[o.t] ? o.t : Object.keys(e.topics)[0];
-  const w = Array.isArray(o.w) ? o.w.slice(0, o.o.length).map(s => String(s || '')) : [];
-  while (w.length < o.o.length) w.push('');
-  for (const i of aa) w[i] = '';
-  return {id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), d, obj: String(o.obj || (d + '.x')).slice(0, 8), t,
-    q: o.q.slice(0, 900), x: typeof o.x === 'string' ? o.x.slice(0, 1600) : '', o: o.o.map(s => s.slice(0, 300)), a: multi ? aa : aa[0], e: String(o.e || '').slice(0, 900), w, gen: true, sv: BANK_V};
-}
-
-async function makeVariant(q, c) {
-  const root = q.src || q.id, examId = S.g.cur;
-  if (ai !== 'on' || !sample || varPending.has(root)) return;
-  varPending.add(root); renderRail();
-  const picked = c.sel.map(i => q.o[c.order[i]]).join(' + ') || '(ran out of time)';
-  const right = ans(q).map(i => q.o[i]).join(' + ');
-  const prompt = `Write a REMATCH for a ${examLine()} question that a candidate just ${c.ok ? 'answered correctly by guessing' : 'missed'}. They have seen the original and its answer, so the rematch must force them to work the concept through again instead of recognizing it.
-
-ORIGINAL QUESTION (${q.obj}):
-${q.q}
-${q.x ? 'ORIGINAL EXHIBIT:\n' + q.x + '\n' : ''}ORIGINAL OPTIONS: ${q.o.join(' | ')}
-ORIGINAL CORRECT ANSWER: ${right}
-EXPLANATION: ${q.e}
-THEY PICKED: ${picked}
-THEIR REASONING: ${c.why || '(none written)'}${c.grade?.mis ? '\nLOGGED MISCONCEPTION: ' + c.grade.mis : ''}
-
-Write ONE new question on the same concept and the same misconception:
-- New scenario: different names, numbers, addresses, wording, and a freshly written exhibit or passage if the original had one.
-- Change the facts so the reasoning has to be redone. Prefer a version where the same rule applied to the new facts makes a DIFFERENT option correct, and where the answer they picked (or its equivalent) is a tempting wrong choice.
-- Do not copy any sentence or option text from the original.
-${styleRules()}
-Reply with only one JSON object shaped exactly like:
-{"d":${q.d},"obj":"${q.obj}","t":"${q.t}","q":"...","x":"","o":[${E().style === 'afoqt' ? '"...","...","...","...","..."' : '"...","...","...","..."'}],"a":1,"e":"...","w":[...]}`;
-  try {
-    const v = validGen(await sample.json(prompt, {cache: false}));
-    if (v && v.q !== q.q && S.g.cur === examId) { Object.assign(v, {src: root, variant: true, t: q.t, d: q.d, obj: q.obj}); X().gen.push(v); rebuild(); save(); }
-  } catch (e) { aiErr(e); }
-  finally { varPending.delete(root); renderRail(); }
-}
-
-async function generate(topics, n) {
-  if (ai !== 'on' || genBusy || !sample || !topics.length) return;
-  const examId = S.g.cur, e = E();
-  genBusy = true; genMsg = `Writing ${n} fresh ${e.name} questions on ${topics.map(t => e.topics[t].l).join(' & ')}…`; renderRail();
-  const mis = X().hist.filter(h => h.mis).slice(-8).map(h => h.mis).join('; ') || 'none recorded yet';
-  const avoid = Object.values(QMAP).filter(q => topics.includes(q.t)).map(q => '- ' + q.q.slice(0, 90)).slice(-25).join('\n');
-  const prompt = `Write ${n} original ${examLine()} practice questions that read exactly like the real exam, for a candidate who is weak in: ${topics.map(t => e.topics[t].l + ' (topic key "' + t + '")').join(', ')}.
-Their recent misconceptions: ${mis}.
-
-${styleRules()}
-Don't repeat these existing stems:
-${avoid}
-
-Reply with only a JSON array of ${n} objects shaped exactly like:
-{"d":1,"obj":"...","t":"${topics[0]}","q":"...","x":"","o":[...],"a":0,"e":"...","w":[...]}`;
-  try {
-    const arr = await sample.json(prompt, {cache: false});
-    if (S.g.cur !== examId) return;
-    const good = (Array.isArray(arr) ? arr : []).map(validGen).filter(Boolean);
-    if (good.length) {
-      const x = X(); x.gen.push(...good);
-      if (x.gen.length > 80) x.gen = x.gen.filter(g => !x.seen[g.id]).concat(x.gen.filter(g => x.seen[g.id]).slice(-20)).slice(-80);
-      rebuild(); save(); genMsg = `+${good.length} fresh ${e.name} questions added`;
-    } else genMsg = "Claude's batch didn't pass validation. The bank still has plenty.";
-  } catch (err) { genMsg = aiErr(err) || ''; }
-  finally { genBusy = false; renderRail(); }
 }
 
 /* ---------- Effects ---------- */
@@ -2381,7 +1307,7 @@ function renderRail() {
   const id = S.g.cur, e = E(), x = X();
   const cables = Object.keys(e.domains).map(k => `
     <div class="cable">
-      <div class="lab"><b style="color:var(--d${k})">${e.style === 'afoqt' ? '' : k + '.0 '}${esc(e.domains[k].s)}</b><span>${pct(x.dom[k].m)}% · ${Math.round(e.domains[k].w * 100)}%</span></div>
+      <div class="lab"><b style="color:var(--d${k})">${SUB(e) ? '' : k + '.0 '}${esc(e.domains[k].s)}</b><span>${pct(x.dom[k].m)}% · ${Math.round(e.domains[k].w * 100)}%</span></div>
       <div class="bar"><i style="width:${pct(x.dom[k].m)}%;background:linear-gradient(90deg,color-mix(in srgb,var(--d${k}) 55%,transparent),var(--d${k}))"></i></div>
     </div>`).join('');
   const comps = e.composites ? `<div class="comps">${Object.entries(e.composites).map(([n, ds]) => `<span>${n} <b>${pct(ds.reduce((a, k) => a + x.dom[k].m, 0) / ds.length)}%</b></span>`).join('')}</div>` : '';
@@ -2398,7 +1324,7 @@ function renderRail() {
       <div class="cal">Calibration: ${esc(sureRate)}</div>
     </div>
     <div class="panel">
-      <h3><span>${e.style === 'afoqt' ? 'Subtests' : 'Domains'}</span><span>mastery · weight</span></h3>
+      <h3><span>${SUB(e) ? 'Subtests' : 'Domains'}</span><span>mastery · weight</span></h3>
       <div class="cables" style="${e.scale.pass ? `--tick:${((e.scale.pass - e.scale.min) / (e.scale.max - e.scale.min) * 100).toFixed(1)}%` : '--tickop:0'}">${cables}</div>
     </div>
     <div class="panel">
@@ -2406,11 +1332,16 @@ function renderRail() {
       <div class="pips">${pips}</div>
       <div class="legend"><span><i style="background:var(--ok)"></i>solid</span><span><i style="background:var(--luck)"></i>lucky guess</span><span><i style="background:var(--bad)"></i>missed</span></div>
       <div class="focus" title="Weakest topics right now; questions are weighted toward these">${focus}</div>
-      <div class="pace">Blitz pace <b>×${x.pace.toFixed(2)}</b> · ${e.style === 'afoqt' ? 'of each subtest\'s real time per item' : `${Math.round(e.pace * x.pace)}s per item (exam pace ${e.pace}s)`}</div>
+      <div class="pace">Blitz pace <b>×${x.pace.toFixed(2)}</b> · ${SUB(e) ? 'of each subtest\'s real time per item' : `${Math.round(e.pace * x.pace)}s per item (exam pace ${e.pace}s)`}</div>
     </div>
     ${rewardsHtml()}
     ${questsHtml()}
     ${sysHtml()}`;
+}
+function bankStats() {
+  const x = X(); let n = 0, unseen = 0;
+  for (const q of Object.values(QMAP)) { if (q.variant || q.param) continue; n++; if (!x.seen[q.id]) unseen++; }
+  return `${unseen} of ${n} questions unseen`;
 }
 function sysHtml() {
   const x = S.g.cur ? X() : null;
@@ -2418,8 +1349,8 @@ function sysHtml() {
     : HOSTED ? 'Claude grading is off: set ANTHROPIC_API_KEY on your host (see README)' : 'Self-check mode (Claude grading unavailable here)';
   return `<div class="panel sys">
       <div><span class="dot ${ai === 'on' ? 'on' : ai === 'pending' ? 'wait' : ''}"></span>${esc(aiTxt)}</div>
-      ${genMsg ? `<div><span class="dot ${genBusy ? 'wait' : 'on'}"></span>${esc(genMsg)}</div>` : ''}
-      ${x ? `<div><span class="dot ${x.queue.length ? 'wait' : ''}"></span>${x.queue.length} rematch${x.queue.length === 1 ? '' : 'es'} queued${varPending.size ? ` · Claude is writing ${varPending.size}` : ''}</div>
+      ${x && BANKS[S.g.cur] ? `<div><span class="dot on"></span>${bankStats()}</div>` : ''}
+      ${x ? `<div><span class="dot ${x.queue.length ? 'wait' : ''}"></span>${x.queue.length} rematch${x.queue.length === 1 ? '' : 'es'} queued</div>
       <div>${x.total} answered · ${x.total ? pct(x.correct / x.total) : 0}% correct · best streak ${S.g.best}</div>` : ''}
       ${ai === 'code' ? '<form class="radd acode" id="acode"><input id="acodein" type="password" placeholder="Access code" aria-label="Access code" autocomplete="current-password"><button class="btn small" type="submit">Unlock</button></form>' : ''}
       ${HOSTED ? '<div class="row"><button class="btn ghost small" id="exportp">Export progress</button><label class="btn ghost small" for="importp">Import progress</label><input type="file" id="importp" accept="application/json,.json" hidden></div>' : ''}
@@ -2432,7 +1363,7 @@ function setDomainColor(d) { $('#stage').style.setProperty('--dc', `var(--d${d})
 function metaHtml(q, c) {
   const e = E();
   return `<div class="meta">
-    <span class="tag">${e.style === 'afoqt' ? '' : 'Obj '}${esc(q.obj)}</span><span>${esc(e.domains[q.d]?.s || '')}</span>${e.style === 'afoqt' ? '' : `<span>· ${esc(e.topics[q.t]?.l || q.t)}</span>`}
+    <span class="tag">${SUB(e) ? '' : 'Obj '}${esc(q.obj)}</span><span>${esc(e.domains[q.d]?.s || '')}</span>${SUB(e) ? '' : `<span>· ${esc(e.topics[q.t]?.l || q.t)}</span>`}
     ${need(q) > 1 ? `<span class="badge multi">Choose ${NUMW[need(q)]}</span>` : ''}${c.kind === 'rematch' ? '<span class="badge rev" title="Same concept as a question you missed or guessed, with new facts">Rematch</span>' : ''}${q.param ? '<span class="badge gen" title="Generated with new numbers every time">Fresh numbers</span>' : (q.gen && !q.variant ? '<span class="badge gen">Fresh from Claude</span>' : '')}
     ${c.mode === 'blitz' ? '<span class="badge blitz">Blitz</span>' : ''}
     <span class="sp"></span><span>Q ${Math.min(X().round.items.length + (c.done ? 0 : 1), ROUND)}/${ROUND}</span>
@@ -2441,8 +1372,19 @@ function metaHtml(q, c) {
 function questionHtml(q) { return `<p class="qtext">${fmt(q.q)}</p>${q.x ? `<div class="exwrap"><pre class="ex">${esc(q.x)}</pre></div>` : ''}`; }
 
 function render() { renderHud(); renderRail(); renderStage(); }
+function renderLoading(id) {
+  const stage = $('#stage');
+  stage.innerHTML = `<div class="in"><div class="thinking" id="bankmsg">Loading ${esc(EXAMS[id].name)} questions…</div></div>`;
+  loadBank(id).then(() => { if (S.g.cur === id) { rebuild(); render(); } }).catch(() => {
+    if (S.g.cur !== id) return;
+    stage.innerHTML = `<div class="in"><p class="qtext">Couldn't load the ${esc(EXAMS[id].name)} question bank (questions/${esc(id)}.json).</p>
+      <div class="row"><button class="btn" data-exam="${esc(id)}">Try again</button><button class="btn ghost" id="home">Switch exam</button></div>
+      <p class="hint">Opening index.html straight from disk blocks this file. Serve the folder (e.g. <code>npx serve</code>) or build with <code>python3 build.py --inline</code>.</p></div>`;
+  });
+}
 function renderStage() {
   if (!S.g.cur) return renderHome();
+  if (!BANKS[S.g.cur]) return renderLoading(S.g.cur);
   const x = X();
   if (x.phase === 'debrief') return renderDebrief();
   if (!x.current || !Q(x.current.id)) { startQuestion(); return; }
@@ -2611,12 +1553,12 @@ function renderHome() {
 }
 function openExam(id) {
   stopTimers();
-  S.g.cur = id; rebuild(); save(); render(); maybeGenerate();
+  S.g.cur = id; rebuild(); save(); render();
 }
 function goHome() { stopTimers(); S.g.cur = null; QMAP = {}; save(); render(); }
 
 /* ---------- Debrief ---------- */
-function openDebrief() { stopTimers(); X().phase = 'debrief'; save(); render(); runCoach(); if (ai === 'on' && !genBusy) generate(weakTopics(3).filter(t => t !== 'tr').slice(0, 2), 5); }
+function openDebrief() { stopTimers(); X().phase = 'debrief'; save(); render(); runCoach(); }
 let coachCtl = null;
 async function runCoach() {
   const x = X();
@@ -2690,7 +1632,8 @@ function newRound() {
 /* ---------- Events ---------- */
 function pick(i) {
   const x = X(), c = x?.current; if (!c || c.done || x.phase !== 'q') return;
-  const q = Q(c.id), n = need(q);
+  const q = Q(c.id); if (!q) return;
+  const n = need(q);
   if (i >= q.o.length) return;
   if (n === 1) c.sel = [i];
   else if (c.sel.includes(i)) c.sel = c.sel.filter(v => v !== i);
@@ -2706,7 +1649,7 @@ function setMode(m) {
   if (S.g.mode === m) return;
   S.g.mode = m;
   const c = S.g.cur && X().current;
-  if (c && !c.done) { c.mode = m; c.started = Date.now(); c.limit = limitFor(Q(c.id)); if (m === 'deep') stopTimers(); }
+  if (c && !c.done && Q(c.id)) { c.mode = m; c.started = Date.now(); c.limit = limitFor(Q(c.id)); if (m === 'deep') stopTimers(); }
   save(); render();
 }
 document.addEventListener('click', e => {
@@ -2757,7 +1700,7 @@ document.addEventListener('keydown', e => {
   if (e.target.id === 'askq' && e.key === 'Enter') { e.preventDefault(); return ask(); }
   if (tag === 'TEXTAREA' || tag === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && S.g.cur) { e.preventDefault(); return goHome(); }
-  if (!S.g.cur) { const n = '1234567'.indexOf(e.key); if (n >= 0 && EXAM_ORDER[n]) { e.preventDefault(); openExam(EXAM_ORDER[n]); } return; }
+  if (!S.g.cur) { const n = '123456789'.indexOf(e.key); if (n >= 0 && EXAM_ORDER[n]) { e.preventDefault(); openExam(EXAM_ORDER[n]); } return; }
   const x = X();
   if (x.phase === 'q' && x.current && !x.current.done) {
     const k = e.key.toLowerCase(), idx = '123456'.indexOf(k) >= 0 ? '123456'.indexOf(k) : 'abcdef'.indexOf(k);
@@ -2795,7 +1738,7 @@ render();
   }
   C.use('sample').then(s => {
     sample = s; ai = s ? 'on' : 'off'; renderRail();
-    if (S.g.cur && X().current?.done && X().current.mode !== 'blitz') paintCoach();
+    if (S.g.cur && BANKS[S.g.cur] && X().current?.done && X().current.mode !== 'blitz') paintCoach();
     if (ai === 'on' && S.g.cur && X().phase === 'debrief' && !X().round.coach) runCoach();
   }).catch(() => { ai = 'off'; renderRail(); });
   try {
@@ -2830,6 +1773,5 @@ render();
 
 })();
 </script>
-
 </body>
 </html>
