@@ -272,6 +272,20 @@ details.quick p{margin-top:8px}
 .radd{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:6px;margin-top:10px}
 .radd input{font:inherit;font-size:13.5px;color:var(--fg);background:var(--bg2);border:1.5px solid var(--line);border-radius:9px;padding:7px 8px;min-width:0}
 .radd input:focus{outline:none;border-color:var(--d5)}
+
+/* Account (Google sign-in). #rail is display:contents so its panels stay in .rail's grid. */
+.railin{display:contents}
+.acct{display:grid;gap:10px}
+.acct h3{margin:0}
+.acct p.hint{margin:0}
+.acct .who{display:flex;align-items:center;gap:10px;min-width:0}
+.acct .who img{border-radius:50%;flex:none}
+.acct .who div{display:grid;min-width:0}
+.acct .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct .who span{font-size:12.5px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct #syncst[data-s="error"]{color:var(--luck)}
+.acct .gbtn{min-height:44px;color-scheme:normal}
+.acct #gerr:empty{display:none}
 </style>
 </head>
 <body>
@@ -279,7 +293,7 @@ details.quick p{margin-top:8px}
   <header class="hud" id="hud"></header>
   <main class="grid">
     <section class="stage" id="stage" aria-live="polite"></section>
-    <aside class="rail" id="rail"></aside>
+    <aside class="rail"><div class="panel acct" id="acct" hidden></div><div id="rail" class="railin"></div></aside>
   </main>
 </div>
 
@@ -866,19 +880,25 @@ function normAll(raw) {
   else { for (const id of EXAM_ORDER) S0.ex[id] = freshX(id); }
   return S0;
 }
-function loadLocal() {
+// Signed-out progress lives under LS. Each Google account gets its own key, so two people sharing a
+// browser never see each other's progress; signing out removes that account's copy from the browser.
+const userKey = email => LS + ':' + email;
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+function loadLocal(key = LS) {
   try {
-    const r = localStorage.getItem(LS); if (r) return normAll(JSON.parse(r));
-    const old = localStorage.getItem(LS_OLD);
+    const r = lsGet(key); if (r) return normAll(JSON.parse(r));
+    const old = key === LS && lsGet(LS_OLD);
     if (old) { const m = fromV3(JSON.parse(old)); const S0 = normAll(null); S0.g = m.g; S0.ex.netplus = m.x; return S0; }
   } catch {}
   return null;
 }
-let S = loadLocal() || normAll(null);
+let lsKey = lsGet('pr-user') ? userKey(lsGet('pr-user')) : LS;
+let S = loadLocal(lsKey) || normAll(null);
 
 let dbRef = null, examsCol = null, writing = Promise.resolve(), saveTimer = 0;
 const dirty = new Set();
-function saveLocal() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch {} }
+function saveLocal() { lsSet(lsKey, JSON.stringify(S)); }
 function save() {
   const now = Date.now();
   S.g.updatedAt = now; if (S.g.cur) { X().updatedAt = now; dirty.add(S.g.cur); }
@@ -888,7 +908,11 @@ function save() {
   saveTimer = setTimeout(() => {
     const g = JSON.parse(JSON.stringify(S.g)), xs = [...dirty].map(id => [id, JSON.parse(JSON.stringify(S.ex[id]))]);
     dirty.clear();
-    writing = writing.then(async () => { await dbRef.set(g); for (const [id, body] of xs) await examsCol.doc(id).set(body); }).catch(() => {});
+    writing = writing.then(async () => {
+      if (dbRef.setAll) await dbRef.setAll(g, xs);
+      else { await dbRef.set(g); for (const [id, body] of xs) await examsCol.doc(id).set(body); }
+      setSync('on');
+    }).catch(() => { for (const [id] of xs) dirty.add(id); setSync('error'); });
   }, 900);
 }
 
@@ -948,6 +972,8 @@ const HARD = ['not_granted','sampling_disabled','not_declared','capability_disab
 function aiErr(e) {
   const code = e && e.code;
   if (code === 'needs_code') { ai = 'code'; renderRail(); return 'Enter your access code in the side panel to turn on Claude grading.'; }
+  if (code === 'needs_login') { ai = 'login'; renderRail(); return 'Sign in with Google (side panel) to turn on Claude grading.'; }
+  if (code === 'not_allowed') { ai = 'denied'; renderRail(); return "Claude grading is limited to the site owner's accounts, so use the self-check below."; }
   if (HARD.includes(code)) { ai = 'off'; renderRail(); return 'Claude grading is off for this page, so use the self-check below.'; }
   if (code === 'rate_limited') return 'Usage limit reached for now. Use the self-check, or try again later.';
   if (code === 'session_expired') return 'Sign in again to use Claude grading.';
@@ -974,7 +1000,10 @@ function makeApiSample() {
       r = await fetch('api/claude', {method: 'POST', signal: opts.signal, headers: {'content-type': 'application/json', 'x-access-code': getCode()},
         body: JSON.stringify({input, tier: opts.modelTier || 'default'})});
     } catch (err) { throw {code: err?.name === 'AbortError' ? 'cancelled' : 'upstream_error', message: String(err)}; }
-    if (r.status === 401) throw {code: 'needs_code', message: 'access code required'};
+    if (r.status === 401 || r.status === 403) {
+      const j = await r.json().catch(() => ({}));
+      throw {code: j.code || (r.status === 401 ? 'needs_code' : 'not_allowed'), message: j.error || 'HTTP ' + r.status};
+    }
     if (r.status === 429) throw {code: 'rate_limited', message: 'rate limited'};
     if (!r.ok) throw {code: 'upstream_error', message: 'HTTP ' + r.status};
     const {text} = await r.json();
@@ -999,7 +1028,7 @@ function importProgress(file) {
   rd.onload = () => {
     const raw = tolerantJson(String(rd.result || ''));
     if (!raw || !raw.g || !raw.ex) { toast("That file isn't a Packet Run progress export."); return; }
-    stopTimers(); S = normAll(raw); rebuild(); save(); render(); toast('Progress imported');
+    stopTimers(); S = normAll(raw); for (const id of EXAM_ORDER) dirty.add(id); rebuild(); save(); render(); toast('Progress imported');
   };
   rd.readAsText(file);
 }
@@ -1346,6 +1375,7 @@ function bankStats() {
 function sysHtml() {
   const x = S.g.cur ? X() : null;
   const aiTxt = ai === 'on' ? 'Claude grades your reasoning' : ai === 'pending' ? 'Connecting to Claude…' : ai === 'code' ? 'Claude grading needs your access code'
+    : ai === 'login' ? 'Sign in with Google to turn on Claude grading' : ai === 'denied' ? "Claude grading is limited to the site owner's accounts"
     : HOSTED ? 'Claude grading is off: set ANTHROPIC_API_KEY on your host (see README)' : 'Self-check mode (Claude grading unavailable here)';
   return `<div class="panel sys">
       <div><span class="dot ${ai === 'on' ? 'on' : ai === 'pending' ? 'wait' : ''}"></span>${esc(aiTxt)}</div>
@@ -1657,6 +1687,7 @@ document.addEventListener('click', e => {
   if (!t) { if (autoNext && e.target.closest('#stage')) { clearTimeout(autoNext); autoNext = 0; const h = document.querySelector('.next-row .hint'); if (h) h.innerHTML = '<kbd>Enter</kbd> · paused'; } return; }
   if (t.id === 'home' || t.id === 'home2') return goHome();
   if (t.id === 'exportp') return exportProgress();
+  if (t.id === 'signout') return signOut();
   if (t.dataset.delreward) { S.g.rewards = S.g.rewards.filter(r => r.id !== t.dataset.delreward); save(); renderRail(); return; }
   if (t.dataset.exam) return openExam(t.dataset.exam);
   if (t.dataset.mode) return setMode(t.dataset.mode);
@@ -1720,18 +1751,121 @@ document.addEventListener('visibilitychange', () => {
   else if (c._hiddenAt) { c.started += Date.now() - c._hiddenAt; c._hiddenAt = 0; runTimer(c); }
 });
 
+/* ---------- Google sign-in (hosted only) ----------
+   The page never sees the session: /api/auth sets an HttpOnly cookie after verifying Google's ID token.
+   Signed in, progress syncs privately to this account through /api/progress. */
+let acct = null, sync = 'off', claudeCfg = null, gsiReady = null;
+const SYNC_TXT = {off: '', loading: 'Loading your saved progress…', on: 'Progress synced to your account', error: "Couldn't sync just now; it will retry on your next answer",
+  unavailable: "Cloud sync isn't set up on this site, so progress stays in this browser"};
+function setSync(v) { sync = v; const el = $('#syncst'); if (el) { el.textContent = SYNC_TXT[v] || ''; el.dataset.s = v; } }
+function loadGsi() {
+  return gsiReady ||= new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => ok(window.google.accounts.id); sc.onerror = () => { gsiReady = null; fail(new Error('gsi')); };
+    document.head.appendChild(sc);
+  });
+}
+function renderAcct() {
+  const el = $('#acct'); if (!el) return;
+  if (!acct?.enabled) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  const u = acct.user;
+  if (u) {
+    el.innerHTML = `<h3><span>Account</span></h3>
+      <div class="who">${u.picture ? `<img src="${esc(u.picture)}" alt="" referrerpolicy="no-referrer" width="36" height="36">` : ''}<div><b>${esc(u.name || u.email)}</b><span>${esc(u.email)}</span></div></div>
+      <div class="hint" id="syncst" data-s="${esc(sync)}">${esc(SYNC_TXT[sync] || '')}</div>
+      ${claudeCfg?.login && !u.allowed ? `<div class="hint">Claude grading on this site is limited to the owner's accounts. Practice and sync still work.</div>` : ''}
+      <div class="row"><button class="btn ghost small" id="signout">Sign out</button></div>`;
+    return;
+  }
+  el.innerHTML = `<h3><span>Account</span></h3>
+    <p class="hint">Sign in with Google to keep your progress private to your account and synced across devices${claudeCfg?.login ? ', and to use Claude grading' : ''}.</p>
+    <div id="gbtn" class="gbtn"></div><div class="hint" id="gerr" role="alert"></div>`;
+  loadGsi().then(gid => {
+    gid.initialize({client_id: acct.clientId, nonce: acct.nonce, callback: onCredential, ux_mode: 'popup', auto_select: false, context: 'signin'});
+    const slot = $('#gbtn'); if (slot) gid.renderButton(slot, {theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 240});
+  }).catch(() => { const e = $('#gerr'); if (e) e.textContent = "Couldn't load Google sign-in. Check your connection or ad blocker."; });
+}
+async function fetchAcct() {
+  try { const r = await fetch('api/auth', {headers: {accept: 'application/json'}}); acct = r.ok ? await r.json() : null; }
+  catch { acct = null; }
+}
+async function onCredential(resp) {
+  const err = $('#gerr'); if (err) err.textContent = 'Signing in…';
+  let j = null;
+  try {
+    const r = await fetch('api/auth', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({credential: resp.credential})});
+    j = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(j?.error || 'HTTP ' + r.status);
+  } catch (e) {
+    await fetchAcct(); renderAcct();   // each nonce works once; get a fresh one before the next try
+    const el = $('#gerr'); if (el) el.textContent = e.message || 'Sign-in failed.';
+    return;
+  }
+  acct.user = j.user;
+  await enterAccount();
+  toast(`Signed in as ${j.user.email}`);
+}
+// Switch to the signed-in account's own progress, then merge it with what the server has.
+async function enterAccount() {
+  const u = acct.user, key = userKey(u.email);
+  if (lsKey !== key) {
+    stopTimers();
+    // First sign-in on this browser: the signed-out progress comes along. Another account's never does.
+    S = loadLocal(key) || (lsKey === LS ? S : normAll(null));
+    if (lsKey === LS) for (const id of EXAM_ORDER) if (S.ex[id].updatedAt) dirty.add(id);
+    lsKey = key; lsSet('pr-user', u.email); saveLocal(); rebuild(); render();
+  }
+  if (claudeCfg?.login) { ai = u.allowed ? 'on' : 'denied'; if (!sample && claudeCfg.configured) sample = makeApiSample(); }
+  renderAcct(); renderRail();
+  setSync('loading');
+  try { const st = await apiStore(); await attachStore(st.ref, st.col); setSync('on'); }
+  catch (e) { setSync(e?.status === 503 ? 'unavailable' : 'error'); }
+}
+function leaveAccount() {
+  // Session gone (expired, or signed out elsewhere): show the signed-out progress; keep this account's cache.
+  if (lsKey === LS) return;
+  stopTimers(); dbRef = examsCol = null; lsKey = LS; lsSet('pr-user', null);
+  S = loadLocal(LS) || normAll(null); rebuild(); render();
+}
+async function signOut() {
+  clearTimeout(saveTimer);
+  await writing.catch(() => {});
+  try { await fetch('api/auth', {method: 'DELETE'}); } catch {}
+  try { window.google?.accounts.id.disableAutoSelect(); } catch {}
+  if (acct?.user) lsSet(userKey(acct.user.email), null);
+  lsSet('pr-user', null);
+  location.reload();
+}
+async function apiStore() {
+  const r = await fetch('api/progress', {headers: {accept: 'application/json'}});
+  if (!r.ok) throw {status: r.status};
+  const d = await r.json();
+  const put = body => fetch('api/progress', {method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
+    .then(x => { if (!x.ok) throw new Error('HTTP ' + x.status); });
+  const ref = {get: async () => ({exists: Boolean(d.g), data: () => d.g}), set: g => put({g}),
+    setAll: (g, xs) => put({g, ex: Object.fromEntries(xs)})};
+  const col = {get: async () => ({docs: Object.entries(d.ex || {}).map(([id, v]) => ({id, data: () => v}))}), doc: id => ({set: body => put({ex: {[id]: body}})})};
+  return {ref, col};
+}
+
 /* ---------- Boot ---------- */
 rollDay();
 render();
 (async () => {
   const C = window.claude;
   if (HOSTED) {
-    try {
-      const r = await fetch('api/claude', {headers: {accept: 'application/json'}});
-      const j = r.ok ? await r.json() : null;
-      if (j?.configured) { sample = makeApiSample(); ai = j.needsCode && !getCode() ? 'code' : 'on'; }
-      else ai = 'off';
-    } catch { ai = 'off'; }
+    const [cfg] = await Promise.all([
+      fetch('api/claude', {headers: {accept: 'application/json'}}).then(r => r.ok ? r.json() : null).catch(() => null),
+      fetchAcct()
+    ]);
+    claudeCfg = cfg;
+    if (cfg?.configured) {
+      sample = makeApiSample();
+      ai = cfg.login ? (acct?.user ? (acct.user.allowed ? 'on' : 'denied') : 'login') : cfg.needsCode && !getCode() ? 'code' : 'on';
+    } else ai = 'off';
+    if (acct?.user) await enterAccount(); else { leaveAccount(); renderAcct(); }
     renderRail();
     if (ai === 'on' && S.g.cur && X().phase === 'debrief' && !X().round.coach) runCoach();
     return;
@@ -1744,7 +1878,14 @@ render();
   try {
     const db = await C.use('db');
     if (!db) return;
-    const ref = db.doc('progress/state'), col = db.collection('exams');
+    await attachStore(db.doc('progress/state'), db.collection('exams'));
+  } catch {}
+})();
+
+// Merge a progress store (claude.ai's db, or this site's /api/progress) with local progress: newer wins,
+// per exam. Afterwards every save also writes there.
+async function attachStore(ref, col) {
+  {
     const [snap, exSnap] = await Promise.all([ref.get(), col.get()]);
     dbRef = ref; examsCol = col;
     let changed = false;
@@ -1768,8 +1909,8 @@ render();
     for (const id of EXAM_ORDER) if (S.ex[id].updatedAt && !exSnap.docs.some(d => d.id === id)) dirty.add(id);
     if (changed) { rebuild(); saveLocal(); render(); }
     if (dirty.size || !snap.exists || snap.data()?.v !== 4) save();
-  } catch {}
-})();
+  }
+}
 
 })();
 </script>

@@ -3,10 +3,15 @@
 //
 // Environment variables (set them in Vercel > Project > Settings > Environment Variables):
 //   ANTHROPIC_API_KEY  required. Create one at https://console.anthropic.com (pay-as-you-go).
-//   ACCESS_CODE        strongly recommended. Anyone who finds your URL could otherwise spend your API credit.
+//   GOOGLE_CLIENT_ID + SESSION_SECRET + ALLOWED_EMAILS   recommended: only those signed-in Google accounts
+//                      can use Claude (see api/_session.js). When sign-in is on, ACCESS_CODE is ignored.
+//   ACCESS_CODE        fallback when sign-in isn't configured. Without either, anyone who finds your URL
+//                      could spend your API credit.
 //   MODEL_QUICK        optional, default claude-haiku-5-5   (reasoning grades)
 //   MODEL_DEFAULT      optional, default claude-sonnet-5-5  (round coaching, follow-up questions)
 // Questions and rematches are pre-generated offline (scripts/pregen.mjs), so nothing here writes them.
+
+const A = require('./_session');
 
 const MODELS = {
   quick: process.env.MODEL_QUICK || 'claude-haiku-5-5',
@@ -19,10 +24,17 @@ module.exports = async (req, res) => {
   const code = process.env.ACCESS_CODE || '';
   res.setHeader('Cache-Control', 'no-store');
 
-  if (req.method === 'GET') return res.status(200).json({configured: Boolean(key), needsCode: Boolean(code)});
+  const login = A.loginConfigured();
+
+  if (req.method === 'GET') return res.status(200).json({configured: Boolean(key), login, needsCode: !login && Boolean(code)});
   if (req.method !== 'POST') return res.status(405).json({error: 'Use POST'});
   if (!key) return res.status(503).json({error: 'ANTHROPIC_API_KEY is not set'});
-  if (code && req.headers['x-access-code'] !== code) return res.status(401).json({error: 'Wrong or missing access code'});
+  if (!A.sameOrigin(req)) return res.status(403).json({error: 'Cross-site request refused'});
+  if (login) {
+    const s = A.readSession(req);
+    if (!s) return res.status(401).json({error: 'Sign in required', code: 'needs_login'});
+    if (!A.isAllowed(s.email)) return res.status(403).json({error: 'This account is not allowed to use Claude here', code: 'not_allowed'});
+  } else if (code && req.headers['x-access-code'] !== code) return res.status(401).json({error: 'Wrong or missing access code', code: 'needs_code'});
 
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }

@@ -57,7 +57,7 @@ page = f'''<!doctype html>
   <header class="hud" id="hud"></header>
   <main class="grid">
     <section class="stage" id="stage" aria-live="polite"></section>
-    <aside class="rail" id="rail"></aside>
+    <aside class="rail"><div class="panel acct" id="acct" hidden></div><div id="rail" class="railin"></div></aside>
   </main>
 </div>
 {inline_banks}
