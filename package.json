@@ -1,0 +1,7 @@
+{
+  "name": "packet-run",
+  "version": "5.0.0",
+  "private": true,
+  "description": "Gamified, adaptive certification trainer (Network+, Security+, CCNA, CySA+, Server+, Linux+, AFOQT).",
+  "engines": { "node": ">=18" }
+}
