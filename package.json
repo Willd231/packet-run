@@ -2,11 +2,11 @@
   "name": "packet-run",
   "version": "5.1.0",
   "private": true,
-  "description": "Gamified, adaptive certification trainer (Network+, Security+, CCNA, CySA+, Server+, Linux+, AFOQT).",
+  "description": "Gamified, adaptive certification trainer (Network+, Security+, CCNA, CySA+, Server+, Linux+, SecurityX, AFOQT, ASVAB).",
   "engines": { "node": ">=18" },
   "scripts": {
-    "build": "cd src && python3 build.py",
-    "build:inline": "cd src && python3 build.py --inline",
+    "site": "cd src && python3 build.py",
+    "site:inline": "cd src && python3 build.py --inline",
     "pregen": "node scripts/pregen.mjs",
     "validate": "node scripts/pregen.mjs validate"
   },
