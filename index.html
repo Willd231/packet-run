@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>:root{color-scheme:dark}body{margin:0}*{box-sizing:border-box}[hidden]{display:none!important}</style>
+<script>try{var t=localStorage.getItem('pr-theme');if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t==='light'?'light':'dark'}catch(e){}</script>
+<style>:root{color-scheme:dark;background:#110f27}:root[data-theme=light]{color-scheme:light;background:#f3f2fa}body{margin:0}*{box-sizing:border-box}[hidden]{display:none!important}</style>
 <title>Packet Run</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -286,6 +287,45 @@ details.quick p{margin-top:8px}
 .acct #syncst[data-s="error"]{color:var(--luck)}
 .acct .gbtn{min-height:44px;color-scheme:normal}
 .acct #gerr:empty{display:none}
+
+/* ---------- Settings + light theme ---------- */
+/* Light palette: same cable-jacket hues, darkened so text and thin bars keep contrast on a light page. */
+:root[data-theme="light"]{
+  color-scheme: light;
+  --bg:#f3f2fa; --bg2:#ffffff; --panel:#ffffff; --panel2:#e4e2f3; --line:#d2cfe8;
+  --fg:#17143a; --mute:#4c4977; --dim:#66638f; --ink:#ffffff;
+  --term:#16142e; --termfg:#cdf5dc;
+  --d1:#0570b0; --d2:#b85300; --d3:#0b7f77; --d4:#b52e93; --d5:#6644d4; --d6:#2c7f35; --d7:#bb4520; --d8:#0a7686; --d9:#86680a;
+  --ok:#14804a; --bad:#cc2343; --luck:#946a00;
+}
+:root[data-theme="light"] .panel,:root[data-theme="light"] .stage{box-shadow:0 1px 2px rgba(23,20,58,.06),0 8px 24px -16px rgba(23,20,58,.25)}
+:root[data-theme="light"] .timer span{color:var(--fg);text-shadow:0 0 4px #fff}
+:root[data-theme="light"] .toast{box-shadow:0 10px 30px -12px rgba(23,20,58,.4)}
+:root[data-theme="light"] .pins{background:#cfcce9;box-shadow:inset 0 -5px 0 #b3afdd}
+.chip.icon.on{color:var(--d5);border-color:var(--d5)}
+.linkbtn{background:none;border:none;padding:0;font:inherit;color:var(--d5);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkbtn:focus-visible{outline:2px solid var(--d5);outline-offset:2px;border-radius:4px}
+.hidden-note{margin:12px 0 0}
+.settings{display:grid;gap:22px}
+.set{display:grid;gap:10px}
+.set h2{margin:0;font-family:var(--display);font-size:15px;letter-spacing:.1em;text-transform:uppercase}
+.set .hint{margin:0}
+.seg.wide{justify-self:start;max-width:100%}
+.seg.wide button{padding:9px 16px}
+.togs{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.tog{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 13px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg2);cursor:pointer;transition:border-color .15s,background .15s}
+.tog:hover{border-color:var(--mute)}
+.tog.on{border-color:color-mix(in srgb,var(--ac) 60%,var(--line));background:color-mix(in srgb,var(--ac) 9%,var(--bg2))}
+.tog input{position:absolute;opacity:0;width:1px;height:1px}
+.tog .tbox{width:22px;height:22px;border-radius:7px;border:2px solid var(--line);background:var(--panel2);display:grid;place-items:center}
+.tog.on .tbox{background:var(--ac);border-color:var(--ac)}
+.tog.on .tbox::after{content:"";width:6px;height:11px;border:solid var(--ink);border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+.tog input:focus-visible + .tbox{outline:3px solid var(--ac);outline-offset:2px}
+.tog .tname{display:grid;min-width:0}
+.tog .tname b{font-family:var(--display);font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tog .tname .ecode{font-size:11px}
+.tog .tstat{font-size:12px;color:var(--dim);white-space:nowrap}
+.tog.solo{justify-self:start;grid-template-columns:auto auto}
 </style>
 </head>
 <body>
@@ -826,7 +866,14 @@ const X = () => S.ex[S.g.cur];
 function snapDom(x, id) { const o = {}; for (const k in EXAMS[id].domains) o[k] = x.dom[k].m; return o; }
 function readyOf(id, x) { const ex = EXAMS[id]; let v = 0; for (const k in ex.domains) v += ex.domains[k].w * x.dom[k].m; return v; }
 function scoreOf(id, x) { const sc = EXAMS[id].scale; const v = sc.min + (sc.max - sc.min) * readyOf(id, x); return sc.unit ? Math.round(v) : Math.round(v / 5) * 5; }
-function freshG() { return {v: 4, updatedAt: 0, xp: 0, streak: 0, best: 0, day: '', today: 0, dayStreak: 0, quests: {day: '', prog: {}, done: {}}, mode: 'deep', sound: true, cur: null, freezes: 1, rewards: []}; }
+function freshG() { return {v: 4, updatedAt: 0, xp: 0, streak: 0, best: 0, day: '', today: 0, dayStreak: 0, quests: {day: '', prog: {}, done: {}}, mode: 'deep', sound: true, cur: null, freezes: 1, rewards: [], prefs: freshPrefs()}; }
+// Settings travel with the rest of the shared state, so they follow the signed-in account.
+function freshPrefs() { return {theme: 'dark', hidden: [], updatedAt: 0}; }
+function normPrefs(p) {
+  const f = freshPrefs(); if (!p || typeof p !== 'object') return f;
+  return {theme: ['dark', 'light', 'system'].includes(p.theme) ? p.theme : f.theme,
+    hidden: Array.isArray(p.hidden) ? p.hidden.filter(id => EXAMS[id]) : [], updatedAt: Number(p.updatedAt) || 0};
+}
 function freshX(id) {
   const ex = EXAMS[id], dom = {}, top = {};
   for (const k in ex.domains) dom[k] = {m: 0, n: 0};
@@ -867,7 +914,34 @@ function normX(id, s) {
   o.queue = o.queue.filter(r => r && (r.src || r.id)).map(r => r.src ? r : {src: r.id, due: r.due, t: null, fam: ex.famById[r.id] || null});
   return o;
 }
-function normG(s) { const f = freshG(); if (!s || typeof s !== 'object') return f; const o = Object.assign(f, s, {v: 4}); if (!o.quests || typeof o.quests !== 'object') o.quests = f.quests; if (o.cur && !EXAMS[o.cur]) o.cur = null; if (!Array.isArray(o.rewards)) o.rewards = []; if (typeof o.freezes !== 'number') o.freezes = 1; return o; }
+function normG(s) { const f = freshG(); if (!s || typeof s !== 'object') return f; const o = Object.assign(f, s, {v: 4}); if (!o.quests || typeof o.quests !== 'object') o.quests = f.quests; if (o.cur && !EXAMS[o.cur]) o.cur = null; if (!Array.isArray(o.rewards)) o.rewards = []; if (typeof o.freezes !== 'number') o.freezes = 1; o.prefs = normPrefs(o.prefs); return o; }
+// Combine this browser's copy of the shared state with the account's, field by field, so a stale copy
+// (an old tab, a device that was offline) never rolls back the day streak, today's count, quests or XP.
+// Everything else comes from whichever copy saved last; settings from whichever changed them last.
+function mergeG(a, b) {
+  const newer = (b.updatedAt || 0) > (a.updatedAt || 0) ? b : a;
+  const o = JSON.parse(JSON.stringify(newer));
+  o.xp = Math.max(a.xp || 0, b.xp || 0);
+  o.best = Math.max(a.best || 0, b.best || 0);
+  if (a.day === b.day) { o.today = Math.max(a.today || 0, b.today || 0); o.dayStreak = Math.max(a.dayStreak || 0, b.dayStreak || 0); }
+  else {
+    const [lo, hi] = (a.day || '') < (b.day || '') ? [a, b] : [b, a];
+    o.day = hi.day; o.today = hi.today || 0; o.freezes = hi.freezes;
+    // If the later copy restarted its streak from a stale base, the earlier copy may still carry it on.
+    const carried = lo.day && daysBetween(lo.day, hi.day) === 1 ? (lo.dayStreak || 0) + 1 : 0;
+    o.dayStreak = Math.max(hi.dayStreak || 0, carried);
+  }
+  if (a.quests.day === b.quests.day) {
+    const prog = {...a.quests.prog}, done = {...a.quests.done};
+    for (const k in b.quests.prog) prog[k] = Math.max(prog[k] || 0, b.quests.prog[k]);
+    for (const k in b.quests.done) done[k] = done[k] || b.quests.done[k];
+    o.quests = {day: a.quests.day, prog, done};
+  } else o.quests = JSON.parse(JSON.stringify((a.quests.day || '') > (b.quests.day || '') ? a.quests : b.quests));
+  o.prefs = JSON.parse(JSON.stringify((b.prefs.updatedAt || 0) > (a.prefs.updatedAt || 0) ? b.prefs : a.prefs));
+  o.cur = a.cur;   // which exam is open is per device
+  o.updatedAt = Math.max(a.updatedAt || 0, b.updatedAt || 0);
+  return normG(o);
+}
 // v3 (Net+ only) stored everything at the top level: split it into global + the Net+ exam.
 function fromV3(s) {
   const g = normG({xp: s.xp, streak: s.streak, best: s.best, day: s.day, today: s.today, dayStreak: s.dayStreak, updatedAt: s.updatedAt, cur: null});
@@ -896,6 +970,7 @@ function loadLocal(key = LS) {
 let lsKey = lsGet('pr-user') ? userKey(lsGet('pr-user')) : LS;
 let S = loadLocal(lsKey) || normAll(null);
 
+let view = null;   // 'settings' while the Settings tab is open
 let dbRef = null, examsCol = null, writing = Promise.resolve(), saveTimer = 0;
 const dirty = new Set();
 function saveLocal() { lsSet(lsKey, JSON.stringify(S)); }
@@ -906,6 +981,7 @@ function save() {
   if (!dbRef) return;
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
+    saveTimer = 0;
     const g = JSON.parse(JSON.stringify(S.g)), xs = [...dirty].map(id => [id, JSON.parse(JSON.stringify(S.ex[id]))]);
     dirty.clear();
     writing = writing.then(async () => {
@@ -1074,19 +1150,24 @@ const comboMult = () => S.g.streak >= 6 ? 2 : S.g.streak >= 3 ? 1.5 : 1;
 function nudge(o, target, a) { o.m = clamp(o.m + a * (target - o.m), 0, 1); o.n = (o.n || 0) + 1; }
 function weakTopics(n = 2) { const x = X(); return Object.keys(E().topics).sort((a, b) => x.top[a].m - x.top[b].m).slice(0, n); }
 const lastHist = () => X().hist[X().hist.length - 1];
+const daysBetween = (d1, d2) => Math.round((new Date(d2 + 'T12:00:00') - new Date(d1 + 'T12:00:00')) / 864e5);
+// S.g.day is the last day with an answer; the day only rolls over when you answer, so opening the
+// app on a stale device can't reset a streak the account kept alive elsewhere.
 function rollDay() {
   const d = dayKey(); const g = S.g;
   if (g.quests.day !== d) g.quests = {day: d, prog: {}, done: {}};
   if (g.day === d) return;
   // Missed days are covered by streak freezes (earned on promotion) before the streak resets.
-  let missed = 0;
-  if (g.day) { const a = new Date(g.day + 'T12:00:00'), b = new Date(d + 'T12:00:00'); missed = Math.max(0, Math.round((b - a) / 864e5) - 1); }
+  const missed = g.day ? Math.max(0, daysBetween(g.day, d) - 1) : 0;
   if (!g.day) g.dayStreak = 1;
   else if (missed === 0) g.dayStreak = (g.dayStreak || 0) + 1;
   else if (missed <= (g.freezes || 0)) { g.freezes -= missed; g.dayStreak = (g.dayStreak || 0) + 1; setTimeout(() => toast(`Streak saved: used ${missed} freeze${missed > 1 ? 's' : ''}`), 400); }
   else g.dayStreak = 1;
   g.day = d; g.today = 0;
 }
+// What the HUD shows today, without rolling the stored state over.
+function streakNow() { const g = S.g; if (!g.day) return 0; return daysBetween(g.day, dayKey()) <= 1 + (g.freezes || 0) ? g.dayStreak || 0 : 0; }
+const questsNow = () => S.g.quests.day === dayKey() ? S.g.quests : {day: dayKey(), prog: {}, done: {}};
 function questBump(k, n = 1) {
   rollDay();
   const q = S.g.quests, def = QUESTS.find(d => d.k === k); if (!def || q.done[k]) return;
@@ -1267,6 +1348,7 @@ function burst(el) {
 /* ---------- Render: HUD ---------- */
 const flame = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2s1 3.5-1.5 6.5C9.8 10.6 8 12 8 15a4 4 0 0 0 8 0c0-1.6-.7-2.7-1.4-3.6.3 1.6-.4 2.6-1.1 2.6-1 0-1.3-1.2-.7-2.6C13.9 9 16.5 7 13 2Zm-1 20a7 7 0 0 1-7-7c0-3.4 1.9-5.6 3.6-7.2C10.2 6.3 11.4 5 11 2c3.9 2 8 6.3 8 13a7 7 0 0 1-7 7Z"/></svg>';
 const bolt = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>';
+const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>';
 const spk = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Z"/>${on ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' : '<path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
 function renderHud() {
   const li = levelInfo(S.g.xp), m = comboMult();
@@ -1286,8 +1368,9 @@ function renderHud() {
       </div>
       <span class="chip ${m >= 2 ? 'fire' : m > 1 ? 'hot' : ''}" title="Correct answers in a row">${bolt}${S.g.streak}${m > 1 ? ' · ×' + m : ''}</span>
       <span class="chip" title="Daily goal: ${GOAL} questions"><span class="ring" style="--p:${Math.min(100, today / GOAL * 100)}"></span>${today}/${GOAL}</span>
-      <span class="chip" title="Days in a row with at least one answer">${flame}${S.g.dayStreak || 0}d</span>
+      <span class="chip" title="Days in a row with at least one answer">${flame}${streakNow()}d</span>
       <button class="chip icon" id="snd" aria-label="${S.g.sound ? 'Mute sound' : 'Turn sound on'}" title="Sound">${spk(S.g.sound)}</button>
+      <button class="chip icon ${view === 'settings' ? 'on' : ''}" id="settings" aria-label="Settings" title="Settings" aria-pressed="${view === 'settings'}">${GEAR}</button>
     </div>`;
 }
 
@@ -1324,8 +1407,7 @@ function rewardsHtml() {
   </div>`;
 }
 function questsHtml() {
-  rollDay();
-  const q = S.g.quests;
+  const q = questsNow();
   return `<div class="panel quests"><h3><span>Daily quests</span><span>${QUESTS.filter(d => q.done[d.k]).length}/${QUESTS.length}</span></h3>
     ${QUESTS.map(d => { const p = q.prog[d.k] || 0, done = q.done[d.k]; return `<div class="quest ${done ? 'done' : ''}"><div class="lab"><span>${esc(d.l)}</span><b>${done ? 'Done' : `+${d.xp} XP`}</b></div><div class="bar"><i style="width:${Math.round(p / d.goal * 100)}%"></i></div></div>`; }).join('')}
   </div>`;
@@ -1401,7 +1483,7 @@ function metaHtml(q, c) {
 }
 function questionHtml(q) { return `<p class="qtext">${fmt(q.q)}</p>${q.x ? `<div class="exwrap"><pre class="ex">${esc(q.x)}</pre></div>` : ''}`; }
 
-function render() { renderHud(); renderRail(); renderStage(); }
+function render() { applyTheme(); renderHud(); renderRail(); renderStage(); }
 function renderLoading(id) {
   const stage = $('#stage');
   stage.innerHTML = `<div class="in"><div class="thinking" id="bankmsg">Loading ${esc(EXAMS[id].name)} questions…</div></div>`;
@@ -1413,6 +1495,7 @@ function renderLoading(id) {
   });
 }
 function renderStage() {
+  if (view === 'settings') return renderSettings();
   if (!S.g.cur) return renderHome();
   if (!BANKS[S.g.cur]) return renderLoading(S.g.cur);
   const x = X();
@@ -1562,7 +1645,8 @@ FOLLOW-UP: ${v.slice(0, 800)}`;
 function renderHome() {
   stopTimers();
   $('#stage').style.setProperty('--dc', 'var(--d5)');
-  const cards = EXAM_ORDER.map(id => {
+  const shown = shownExams(), nHidden = EXAM_ORDER.length - shown.length;
+  const cards = shown.map(id => {
     const e = EXAMS[id], x = S.ex[id], sc = scoreOf(id, x), r = readyOf(id, x);
     const passPos = e.scale.pass ? (e.scale.pass - e.scale.min) / (e.scale.max - e.scale.min) * 100 : null;
     return `<button class="ecard" data-exam="${id}" style="--ac:var(--${e.accent})">
@@ -1575,6 +1659,7 @@ function renderHome() {
   $('#stage').innerHTML = `<div class="in">
     <div class="meta"><span class="tag">Mission select</span><span>Pick an exam. Progress, rematches and pace are tracked per exam; XP and streaks are shared.</span></div>
     <div class="egrid">${cards}</div>
+    ${nHidden ? `<p class="hint hidden-note">${nHidden} exam${nHidden === 1 ? '' : 's'} hidden. <button class="linkbtn" id="settings2">Choose exams in Settings</button></p>` : ''}
     <div class="modes">
       <button class="mode ${S.g.mode === 'deep' ? 'on' : ''}" data-mode="deep"><b>Deep</b><span>The only mode that raises mastery: answer, write why, mark "I'm sure", and earn a Claude grade of 2/3+.</span></button>
       <button class="mode ${S.g.mode === 'blitz' ? 'on' : ''}" data-mode="blitz"><b>Blitz</b><span>Timed at real exam pace for speed and XP. Misses still lower mastery, but Blitz can't raise it.</span></button>
@@ -1582,10 +1667,72 @@ function renderHome() {
   </div>`;
 }
 function openExam(id) {
-  stopTimers();
+  stopTimers(); view = null;
   S.g.cur = id; rebuild(); save(); render();
 }
-function goHome() { stopTimers(); S.g.cur = null; QMAP = {}; save(); render(); }
+function goHome() { stopTimers(); view = null; S.g.cur = null; QMAP = {}; save(); render(); }
+
+/* ---------- Settings (saved with the shared state, so they sync to the signed-in account) ---------- */
+const shownExams = () => { const h = S.g.prefs.hidden, s = EXAM_ORDER.filter(id => !h.includes(id)); return s.length ? s : [...EXAM_ORDER]; };
+let themeMq = null;
+function applyTheme() {
+  const p = S.g.prefs.theme;
+  themeMq ||= window.matchMedia ? matchMedia('(prefers-color-scheme: light)') : null;
+  const t = p === 'system' ? (themeMq?.matches ? 'light' : 'dark') : p;
+  const root = document.documentElement, changed = root.dataset.theme !== t;
+  root.dataset.theme = t;
+  lsSet('pr-theme', p);   // lets the next page load paint in the right theme before the script runs
+  if (changed && acct?.enabled && !acct.user && $('#gbtn')) renderAcct();   // Google's button has its own light/dark style
+}
+try { themeMq = matchMedia('(prefers-color-scheme: light)'); themeMq.addEventListener?.('change', () => { if (S.g.prefs.theme === 'system') applyTheme(); }); } catch {}
+function setPref(fn) { fn(S.g.prefs); S.g.prefs.updatedAt = Date.now(); save(); render(); }
+function openSettings() {
+  if (view === 'settings') return closeSettings();
+  const c = S.g.cur && X().current;
+  if (c && !c.done && c.mode === 'blitz' && !c._hiddenAt) c._hiddenAt = Date.now();   // pause the Blitz clock
+  stopTimers(); view = 'settings'; render();
+  $('#stage').querySelector('h2')?.scrollIntoView?.({block: 'nearest'});
+}
+function closeSettings() {
+  view = null;
+  const c = S.g.cur && X().current;
+  if (c?._hiddenAt) { c.started += Date.now() - c._hiddenAt; c._hiddenAt = 0; }
+  render();
+}
+function renderSettings() {
+  $('#stage').style.setProperty('--dc', 'var(--d5)');
+  const p = S.g.prefs, hidden = new Set(p.hidden), u = acct?.user;
+  const where = u ? `Saved to ${esc(u.email)} and synced to every device you sign in on.`
+    : acct?.enabled ? 'Saved in this browser. Sign in with Google to keep them with your account.' : 'Saved in this browser.';
+  const themes = [['system', 'Match device'], ['dark', 'Dark'], ['light', 'Light']]
+    .map(([k, l]) => `<button class="${p.theme === k ? 'on' : ''}" data-theme-pick="${k}" aria-pressed="${p.theme === k}">${l}</button>`).join('');
+  const toggles = EXAM_ORDER.map(id => {
+    const e = EXAMS[id], x = S.ex[id], on = !hidden.has(id);
+    return `<label class="tog ${on ? 'on' : ''}" style="--ac:var(--${e.accent})">
+      <input type="checkbox" data-showexam="${id}" ${on ? 'checked' : ''}>
+      <span class="tbox" aria-hidden="true"></span>
+      <span class="tname"><span class="ecode">${esc(e.vendor)} · ${esc(e.code)}</span><b>${esc(e.name)}</b></span>
+      <span class="tstat">${x.total ? `${x.total} answered` : 'not started'}</span>
+    </label>`;
+  }).join('');
+  $('#stage').innerHTML = `<div class="in settings">
+    <div class="meta"><span class="tag">Settings</span><span>${where}</span></div>
+    <section class="set">
+      <h2>Theme</h2>
+      <div class="seg wide" role="group" aria-label="Theme">${themes}</div>
+    </section>
+    <section class="set">
+      <h2>Dashboard exams</h2>
+      <p class="hint">Pick the exams that show on mission select. Hiding one keeps its progress; turn it back on any time.</p>
+      <div class="togs">${toggles}</div>
+    </section>
+    <section class="set">
+      <h2>Sound</h2>
+      <label class="tog solo ${S.g.sound ? 'on' : ''}" style="--ac:var(--d5)"><input type="checkbox" id="prefsound" ${S.g.sound ? 'checked' : ''}><span class="tbox" aria-hidden="true"></span><span class="tname"><b>Sound effects</b></span></label>
+    </section>
+    <div class="row"><button class="btn" id="closeset">Done</button><span class="hint"><kbd>Esc</kbd> closes</span></div>
+  </div>`;
+}
 
 /* ---------- Debrief ---------- */
 function openDebrief() { stopTimers(); X().phase = 'debrief'; save(); render(); runCoach(); }
@@ -1691,7 +1838,10 @@ document.addEventListener('click', e => {
   if (t.dataset.delreward) { S.g.rewards = S.g.rewards.filter(r => r.id !== t.dataset.delreward); save(); renderRail(); return; }
   if (t.dataset.exam) return openExam(t.dataset.exam);
   if (t.dataset.mode) return setMode(t.dataset.mode);
-  if (t.id === 'snd') { S.g.sound = !S.g.sound; saveLocal(); renderHud(); if (S.g.sound) sfx('ok'); return; }
+  if (t.id === 'snd') { S.g.sound = !S.g.sound; save(); render(); if (S.g.sound) sfx('ok'); return; }
+  if (t.id === 'settings' || t.id === 'settings2') return openSettings();
+  if (t.id === 'closeset') return closeSettings();
+  if (t.dataset.themePick) return setPref(p => { p.theme = t.dataset.themePick; });
   if (t.classList.contains('opt') && t.dataset.i != null) return pick(Number(t.dataset.i));
   if (t.id === 'sure') return submit(false, false, 'sure');
   if (t.id === 'unsure') return submit(false, false, 'unsure');
@@ -1721,7 +1871,16 @@ document.addEventListener('submit', e => {
 });
 document.addEventListener('toggle', e => { if (e.target.matches?.('details.quick') && autoNext) { clearTimeout(autoNext); autoNext = 0; } }, true);
 let whyTimer = 0;
-document.addEventListener('change', e => { if (e.target.id === 'importp' && e.target.files?.[0]) importProgress(e.target.files[0]); });
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.id === 'importp' && t.files?.[0]) return importProgress(t.files[0]);
+  if (t.id === 'prefsound') { S.g.sound = t.checked; save(); render(); if (S.g.sound) sfx('ok'); return; }
+  if (t.dataset?.showexam) {
+    const id = t.dataset.showexam;
+    if (!t.checked && shownExams().length === 1 && !S.g.prefs.hidden.includes(id)) { t.checked = true; toast('Keep at least one exam on your dashboard'); return; }
+    setPref(p => { p.hidden = t.checked ? p.hidden.filter(h => h !== id) : [...new Set([...p.hidden, id])]; });
+  }
+});
 document.addEventListener('input', e => {
   if (e.target.id === 'why' && X()?.current) { X().current.why = e.target.value; clearTimeout(whyTimer); whyTimer = setTimeout(saveLocal, 400); }
 });
@@ -1729,9 +1888,10 @@ document.addEventListener('keydown', e => {
   const tag = e.target.tagName;
   if (e.target.id === 'why' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); return submit(false, false, e.shiftKey ? 'unsure' : 'sure'); }
   if (e.target.id === 'askq' && e.key === 'Enter') { e.preventDefault(); return ask(); }
+  if (view === 'settings') { if (e.key === 'Escape') { e.preventDefault(); closeSettings(); } return; }
   if (tag === 'TEXTAREA' || tag === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape' && S.g.cur) { e.preventDefault(); return goHome(); }
-  if (!S.g.cur) { const n = '123456789'.indexOf(e.key); if (n >= 0 && EXAM_ORDER[n]) { e.preventDefault(); openExam(EXAM_ORDER[n]); } return; }
+  if (!S.g.cur) { const n = '123456789'.indexOf(e.key), ids = shownExams(); if (n >= 0 && ids[n]) { e.preventDefault(); openExam(ids[n]); } return; }
   const x = X();
   if (x.phase === 'q' && x.current && !x.current.done) {
     const k = e.key.toLowerCase(), idx = '123456'.indexOf(k) >= 0 ? '123456'.indexOf(k) : 'abcdef'.indexOf(k);
@@ -1745,6 +1905,8 @@ document.addEventListener('keydown', e => {
   }
 });
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pullAccount();
+  if (view === 'settings') return;   // the Blitz clock stays paused until Settings closes
   // Pause the Blitz clock while the tab is hidden, so switching away doesn't burn the timer.
   const c = S.g.cur && X().current; if (!c || c.done || c.mode !== 'blitz') return;
   if (document.hidden) { c._hiddenAt = Date.now(); stopTimers(); }
@@ -1784,7 +1946,7 @@ function renderAcct() {
     <div id="gbtn" class="gbtn"></div><div class="hint" id="gerr" role="alert"></div>`;
   loadGsi().then(gid => {
     gid.initialize({client_id: acct.clientId, nonce: acct.nonce, callback: onCredential, ux_mode: 'popup', auto_select: false, context: 'signin'});
-    const slot = $('#gbtn'); if (slot) gid.renderButton(slot, {theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 240});
+    const slot = $('#gbtn'); if (slot) gid.renderButton(slot, {theme: document.documentElement.dataset.theme === 'light' ? 'outline' : 'filled_black', size: 'large', shape: 'pill', text: 'signin_with', width: 240});
   }).catch(() => { const e = $('#gerr'); if (e) e.textContent = "Couldn't load Google sign-in. Check your connection or ad blocker."; });
 }
 async function fetchAcct() {
@@ -1810,18 +1972,35 @@ async function onCredential(resp) {
 // Switch to the signed-in account's own progress, then merge it with what the server has.
 async function enterAccount() {
   const u = acct.user, key = userKey(u.email);
+  if (claudeCfg?.login) { ai = u.allowed ? 'on' : 'denied'; if (!sample && claudeCfg.configured) sample = makeApiSample(); }
+  setSync('loading'); renderAcct();
+  let st = null, failed = null;
+  try { st = await apiStore(); } catch (e) { failed = e; }
   if (lsKey !== key) {
     stopTimers();
-    // First sign-in on this browser: the signed-out progress comes along. Another account's never does.
-    S = loadLocal(key) || (lsKey === LS ? S : normAll(null));
-    if (lsKey === LS) for (const id of EXAM_ORDER) if (S.ex[id].updatedAt) dirty.add(id);
-    lsKey = key; lsSet('pr-user', u.email); saveLocal(); rebuild(); render();
+    // The signed-out progress in this browser joins the account only while the account has nothing
+    // saved yet. Once it has, the account's streak, daily goal, XP and settings win, and the signed-out
+    // copy stays put for when you sign out. Another account's progress never comes along.
+    const cached = loadLocal(key), carry = lsKey === LS && (!st || st.empty);
+    S = cached || (carry ? S : normAll(null));
+    if (!cached && carry) for (const id of EXAM_ORDER) if (S.ex[id].updatedAt) dirty.add(id);
+    lsKey = key; lsSet('pr-user', u.email); saveLocal(); rebuild();
   }
-  if (claudeCfg?.login) { ai = u.allowed ? 'on' : 'denied'; if (!sample && claudeCfg.configured) sample = makeApiSample(); }
-  renderAcct(); renderRail();
-  setSync('loading');
-  try { const st = await apiStore(); await attachStore(st.ref, st.col); setSync('on'); }
-  catch (e) { setSync(e?.status === 503 ? 'unavailable' : 'error'); }
+  if (st) {
+    try { await attachStore(st.ref, st.col); lastPull = Date.now(); setSync('on'); }
+    catch { setSync('error'); }
+  } else setSync(failed?.status === 503 ? 'unavailable' : 'error');
+  render(); renderAcct();
+}
+// Coming back to the tab: fetch what other devices saved meanwhile (at most every 15 s, never mid-write).
+let lastPull = 0, pulling = false;
+async function pullAccount() {
+  if (!acct?.user || lsKey === LS || !dbRef?.setAll || pulling || saveTimer || dirty.size || Date.now() - lastPull < 15000) return;
+  const c = S.g.cur && X().current; if (c && !c.done && c.mode === 'blitz') return;
+  pulling = true; lastPull = Date.now();
+  try { await writing.catch(() => {}); const st = await apiStore(); await attachStore(st.ref, st.col); setSync('on'); }
+  catch (e) { if (e?.status === 401) { await fetchAcct(); if (!acct?.user) { leaveAccount(); renderAcct(); } } }
+  finally { pulling = false; }
 }
 function leaveAccount() {
   // Session gone (expired, or signed out elsewhere): show the signed-out progress; keep this account's cache.
@@ -1844,14 +2023,13 @@ async function apiStore() {
   const d = await r.json();
   const put = body => fetch('api/progress', {method: 'PUT', headers: {'content-type': 'application/json'}, body: JSON.stringify(body)})
     .then(x => { if (!x.ok) throw new Error('HTTP ' + x.status); });
-  const ref = {get: async () => ({exists: Boolean(d.g), data: () => d.g}), set: g => put({g}),
+  const ref = {empty: !d.g && !Object.keys(d.ex || {}).length, get: async () => ({exists: Boolean(d.g), data: () => d.g}), set: g => put({g}),
     setAll: (g, xs) => put({g, ex: Object.fromEntries(xs)})};
   const col = {get: async () => ({docs: Object.entries(d.ex || {}).map(([id, v]) => ({id, data: () => v}))}), doc: id => ({set: body => put({ex: {[id]: body}})})};
-  return {ref, col};
+  return {ref, col, empty: ref.empty};
 }
 
 /* ---------- Boot ---------- */
-rollDay();
 render();
 (async () => {
   const C = window.claude;
@@ -1888,10 +2066,14 @@ async function attachStore(ref, col) {
   {
     const [snap, exSnap] = await Promise.all([ref.get(), col.get()]);
     dbRef = ref; examsCol = col;
-    let changed = false;
+    let changed = false, pushG = false;
     if (snap.exists) {
       const remote = JSON.parse(JSON.stringify(snap.data()));
-      if (remote.v === 4) { if ((remote.updatedAt || 0) > (S.g.updatedAt || 0)) { const cur = S.g.cur; S.g = normG(remote); if (!remote.cur) S.g.cur = cur; changed = true; } }
+      if (remote.v === 4) {
+        const r = normG(remote), m = mergeG(S.g, r), same = (p, q) => JSON.stringify({...p, cur: 0}) === JSON.stringify({...q, cur: 0});
+        if (!same(m, S.g)) { S.g = m; changed = true; }
+        if (!same(m, r)) pushG = true;
+      }
       else if (remote.dom) {
         // A v3 (Net+ only) save in the store: migrate it if it's newer than what this browser has.
         const m = fromV3(remote);
@@ -1908,7 +2090,7 @@ async function attachStore(ref, col) {
     }
     for (const id of EXAM_ORDER) if (S.ex[id].updatedAt && !exSnap.docs.some(d => d.id === id)) dirty.add(id);
     if (changed) { rebuild(); saveLocal(); render(); }
-    if (dirty.size || !snap.exists || snap.data()?.v !== 4) save();
+    if (dirty.size || pushG || !snap.exists || snap.data()?.v !== 4) save();
   }
 }
 

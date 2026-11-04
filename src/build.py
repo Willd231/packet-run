@@ -44,7 +44,8 @@ page = f'''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<style>:root{{color-scheme:dark}}body{{margin:0}}*{{box-sizing:border-box}}[hidden]{{display:none!important}}</style>
+<script>try{{var t=localStorage.getItem('pr-theme');if(t==='system')t=matchMedia('(prefers-color-scheme: light)').matches?'light':'dark';document.documentElement.dataset.theme=t==='light'?'light':'dark'}}catch(e){{}}</script>
+<style>:root{{color-scheme:dark;background:#110f27}}:root[data-theme=light]{{color-scheme:light;background:#f3f2fa}}body{{margin:0}}*{{box-sizing:border-box}}[hidden]{{display:none!important}}</style>
 <title>Packet Run</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
