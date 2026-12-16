@@ -1,9 +1,8 @@
 /* ---------- Constants ---------- */
-const LEVELS = ['Tier 1 Helpdesk','Tier 2 Support','Desktop Technician','Junior SysAdmin','Network Technician','Systems Administrator','Network Administrator','SOC Analyst','Security Analyst','Network Engineer','Security Engineer','Senior Engineer','Solutions Architect'];
+const LEVELS = ['Newcomer','Learner','Apprentice','Student','Scholar','Achiever','Adept','Specialist','Expert','Master','Grandmaster','Sage','Legend'];
 const SCORE_V = 2;   // v2 scoring: mastery starts at 0 and only rises on sure + correct + Claude grade >= 2/3
 const MAX_FREEZE = 3;
 const GOAL = 20, ROUND = 10, L = 'ABCDEF', BANK_V = 2;
-const PINS = ['#f6efe4,#ff9f43','#ff9f43','#f6efe4,#3ecf6e','#3d7bff','#f6efe4,#3d7bff','#3ecf6e','#f6efe4,#9b6a43','#9b6a43']; // T568B
 const QUESTS = [
   {k: 'ans', l: 'Answer 20 questions', goal: 20, xp: 40},
   {k: 'rm', l: 'Win 2 rematches', goal: 2, xp: 40},
@@ -262,14 +261,14 @@ function makeApiSample() {
 }
 function exportProgress() {
   const blob = new Blob([JSON.stringify(S, null, 1)], {type: 'application/json'});
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `packet-run-progress-${dayKey()}.json`;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `scoregud-progress-${dayKey()}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function importProgress(file) {
   const rd = new FileReader();
   rd.onload = () => {
     const raw = tolerantJson(String(rd.result || ''));
-    if (!raw || !raw.g || !raw.ex) { toast("That file isn't a Packet Run progress export."); return; }
+    if (!raw || !raw.g || !raw.ex) { toast("That file isn't a ScoreGud progress export."); return; }
     stopTimers(); S = normAll(raw); for (const id of EXAM_ORDER) dirty.add(id); rebuild(); save(); render(); toast('Progress imported');
   };
   rd.readAsText(file);
@@ -513,16 +512,16 @@ function burst(el) {
 
 /* ---------- Render: HUD ---------- */
 const flame = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2s1 3.5-1.5 6.5C9.8 10.6 8 12 8 15a4 4 0 0 0 8 0c0-1.6-.7-2.7-1.4-3.6.3 1.6-.4 2.6-1.1 2.6-1 0-1.3-1.2-.7-2.6C13.9 9 16.5 7 13 2Zm-1 20a7 7 0 0 1-7-7c0-3.4 1.9-5.6 3.6-7.2C10.2 6.3 11.4 5 11 2c3.9 2 8 6.3 8 13a7 7 0 0 1-7 7Z"/></svg>';
+const MARK = '<svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.5" fill="var(--d1)"/><rect x="9.75" y="8.5" width="4.5" height="12.5" rx="1.5" fill="var(--d3)"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.5" fill="var(--d5)"/></svg>';
 const bolt = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>';
 const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></g></svg>';
 const spk = on => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9H4Z"/>${on ? '<path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' : '<path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'}</svg>`;
 function renderHud() {
   const li = levelInfo(S.g.xp), m = comboMult();
-  const pins = PINS.map(p => p.includes(',') ? `<i style="background:repeating-linear-gradient(0deg,${p.split(',')[1]} 0 3px,${p.split(',')[0]} 3px 5px)"></i>` : `<i style="background:${p}"></i>`).join('');
   const today = S.g.day === dayKey() ? S.g.today : 0;
   const e = S.g.cur ? E() : null;
   $('#hud').innerHTML = `
-    <button class="brand" id="home" title="Choose an exam"><span class="pins" aria-hidden="true">${pins}</span>Packet Run${e ? ` <small style="color:var(--${e.accent})">${esc(e.name)}</small>` : ' <small>Mission select</small>'}</button>
+    <button class="brand" id="home" title="Choose an exam">${MARK}ScoreGud${e ? ` <small style="color:var(--${e.accent})">${esc(e.name)}</small>` : ' <small>Home</small>'}</button>
     <div class="lvl">
       <div class="lvl-top"><span>LV ${li.lv} · <b>${esc(li.title)}</b></span><span>${li.into} / ${li.need} XP</span></div>
       <div class="xpbar"><i style="width:${(li.into / li.need * 100).toFixed(1)}%"></i></div>
@@ -680,7 +679,7 @@ function renderStage() {
       <div class="opts" role="${multi ? 'group' : 'radiogroup'}" aria-label="Answer choices">${opts}</div>
       ${blitz ? `<div class="row blitzrow"><span class="hint">${multi ? 'Pick two; it locks in automatically.' : 'Pick an answer; it locks in instantly.'} Faster correct answers earn up to +8 XP and tighten your pace.</span></div>` : `
       <div class="why">
-        <label for="why">Why? <b>Explain the mechanism</b> like you're writing ticket notes</label>
+        <label for="why">Why? <b>Explain the mechanism</b> like you're teaching it to a friend</label>
         <textarea id="why" placeholder="Name the clue in the stem or exhibit and the rule it points to…">${esc(c.why || '')}</textarea>
         <div class="row">
           <button class="btn" id="sure" ${ready ? '' : 'disabled'}>I'm sure</button>
@@ -807,7 +806,7 @@ FOLLOW-UP: ${v.slice(0, 800)}`;
   catch (e) { const m = aiErr(e); out.textContent = (e.text || '') + (m ? (e.text ? '\n\n' : '') + m : ''); }
 }
 
-/* ---------- Mission select ---------- */
+/* ---------- Home: exam select ---------- */
 function renderHome() {
   stopTimers();
   $('#stage').style.setProperty('--dc', 'var(--d5)');
@@ -823,7 +822,7 @@ function renderHome() {
     </button>`;
   }).join('');
   $('#stage').innerHTML = `<div class="in">
-    <div class="meta"><span class="tag">Mission select</span><span>Pick an exam. Progress, rematches and pace are tracked per exam; XP and streaks are shared.</span></div>
+    <div class="meta"><span class="tag">Your exams</span><span>Pick an exam. Progress, rematches and pace are tracked per exam; XP and streaks are shared.</span></div>
     <div class="egrid">${cards}</div>
     ${nHidden ? `<p class="hint hidden-note">${nHidden} exam${nHidden === 1 ? '' : 's'} hidden. <button class="linkbtn" id="settings2">Choose exams in Settings</button></p>` : ''}
     <div class="modes">
@@ -889,7 +888,7 @@ function renderSettings() {
     </section>
     <section class="set">
       <h2>Dashboard exams</h2>
-      <p class="hint">Pick the exams that show on mission select. Hiding one keeps its progress; turn it back on any time.</p>
+      <p class="hint">Pick the exams that show on the home screen. Hiding one keeps its progress; turn it back on any time.</p>
       <div class="togs">${toggles}</div>
     </section>
     <section class="set">
@@ -915,7 +914,7 @@ async function runCoach() {
   }).join('\n');
   const weak = weakTopics(2).map(t => E().topics[t].l).join(' and ');
   const examId = S.g.cur;
-  const prompt = `You're a blunt, encouraging ${examLine()} coach for a helpdesk tech who procrastinates and wants to pass fast. Here is their last round of 10:
+  const prompt = `You're a blunt, encouraging ${examLine()} coach for a learner who procrastinates and wants to pass fast. Here is their last round of 10:
 
 ${lines}
 

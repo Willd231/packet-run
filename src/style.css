@@ -31,8 +31,7 @@ body{
 .hud{display:flex;flex-wrap:wrap;align-items:center;gap:12px 22px}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:21px;letter-spacing:.03em;white-space:nowrap}
 .brand small{font-weight:500;color:var(--mute);font-size:13px;letter-spacing:.12em;text-transform:uppercase;margin-left:2px}
-.pins{display:grid;grid-template-columns:repeat(8,4px);gap:2px;height:22px;padding:3px 4px;border-radius:4px 4px 7px 7px;background:#d8d6f4;box-shadow:inset 0 -5px 0 #b9b6e6}
-.pins i{display:block;border-radius:1px}
+.mark{width:24px;height:24px;flex:none}
 .lvl{flex:1 1 260px;min-width:0;display:grid;gap:5px}
 .lvl-top{display:flex;justify-content:space-between;gap:10px;font-family:var(--display);font-weight:600;font-size:14px}
 .lvl-top b{color:var(--luck)}
@@ -289,7 +288,6 @@ details.quick p{margin-top:8px}
 :root[data-theme="light"] .panel,:root[data-theme="light"] .stage{box-shadow:0 1px 2px rgba(23,20,58,.06),0 8px 24px -16px rgba(23,20,58,.25)}
 :root[data-theme="light"] .timer span{color:var(--fg);text-shadow:0 0 4px #fff}
 :root[data-theme="light"] .toast{box-shadow:0 10px 30px -12px rgba(23,20,58,.4)}
-:root[data-theme="light"] .pins{background:#cfcce9;box-shadow:inset 0 -5px 0 #b3afdd}
 .chip.icon.on{color:var(--d5);border-color:var(--d5)}
 .linkbtn{background:none;border:none;padding:0;font:inherit;color:var(--d5);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .linkbtn:focus-visible{outline:2px solid var(--d5);outline-offset:2px;border-radius:4px}

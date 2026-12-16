@@ -9,8 +9,8 @@ Signed out, the site works as before, with progress kept in that browser only.
 
 ### 1. Create a Google OAuth client (about 5 minutes)
 
-1. Go to <https://console.cloud.google.com/>, create a project (any name, e.g. "Packet Run").
-2. **Google Auth Platform → Branding:** app name "Packet Run", your email as support and developer contact.
+1. Go to <https://console.cloud.google.com/>, create a project (any name, e.g. "ScoreGud").
+2. **Google Auth Platform → Branding:** app name "ScoreGud", your email as support and developer contact.
 3. **Audience:** choose **External**. While it's in *Testing*, only the Gmail addresses you add under
    **Test users** can sign in. To let anyone sign in, click **Publish app**. This site only asks for the
    basic `openid email profile` scopes, which don't need Google's verification review.

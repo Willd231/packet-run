@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Packet Run: pre-generate practice questions and rematch variants into questions/<exam>.json.
+// ScoreGud: pre-generate practice questions and rematch variants into questions/<exam>.json.
 //
 // The page no longer writes questions live. Run this offline instead. It sends every request in one
 // Message Batch (half the price of live calls), forces the reply into a JSON schema, validates and

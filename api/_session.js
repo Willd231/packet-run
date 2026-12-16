@@ -1,4 +1,4 @@
-// Packet Run: shared auth helpers for the API functions. The leading underscore keeps Vercel from
+// ScoreGud: shared auth helpers for the API functions. The leading underscore keeps Vercel from
 // turning this file into an endpoint.
 //
 // Sign-in flow

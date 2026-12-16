@@ -1,4 +1,4 @@
-// Packet Run: Google sign-in.
+// ScoreGud: Google sign-in.
 //   GET    /api/auth   -> {enabled, clientId, nonce, user}   (sets a one-time nonce cookie when signed out)
 //   POST   /api/auth   {credential}  Google ID token -> verifies it and sets the session cookie
 //   DELETE /api/auth   signs out

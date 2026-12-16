@@ -1,4 +1,4 @@
-// Packet Run: server-side Claude proxy for self-hosting (Vercel Node.js function).
+// ScoreGud: server-side Claude proxy for self-hosting (Vercel Node.js function).
 // Keeps your Anthropic API key on the server. The page calls POST /api/claude.
 //
 // Environment variables (set them in Vercel > Project > Settings > Environment Variables):

@@ -1,8 +1,8 @@
 {
-  "name": "packet-run",
+  "name": "scoregud",
   "version": "5.1.0",
   "private": true,
-  "description": "Gamified, adaptive certification trainer (Network+, Security+, CCNA, CySA+, Server+, Linux+, SecurityX, AFOQT, ASVAB).",
+  "description": "Gamified, adaptive study tool for any exam or subject.",
   "engines": { "node": ">=18" },
   "scripts": {
     "site": "cd src && python3 build.py",

@@ -1,4 +1,4 @@
-// Packet Run: private, per-account progress sync for signed-in users.
+// ScoreGud: private, per-account progress sync for signed-in users.
 //   GET /api/progress  -> {g, ex: {examId: state}}   (whatever this account has saved)
 //   PUT /api/progress  {g?, ex?: {examId: state}}    (saves the parts that changed)
 //
