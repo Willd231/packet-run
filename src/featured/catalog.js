@@ -1,4 +1,4 @@
-/* Featured topics: the original cert and aptitude exams, carried over unchanged from legacy/src/exams.js.
+/* Featured topics: the original cert and aptitude exams, carried over unchanged from the original src/exams.js (see main).
    Weights are each blueprint's published domain weights. AFOQT/ASVAB "domains" are scored subtests,
    each with its own exam pace (seconds per item). `fams` / `famById` / `famMeta` describe the
    fresh-numbers generators, which get ported in phase 2 (exam mode). */

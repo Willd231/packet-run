@@ -2,9 +2,10 @@
 // (phase 3+) will come from the API in the same shape, so pages never care where a topic came from.
 //
 //   {id, kind: 'featured' | 'user', title, subtitle, category, blurb,
-//    sections: [{key, name, short, weight}],   // exam domains, or a user topic's chapters
+//    sections: [{key, name, short, weight, pace?}],   // exam domains, or a user topic's chapters
 //    subtopics: [{key, label}],
-//    examMode: {scale, pace, composites, note} | null}
+//    examMode: {scale, pace, composites, note} | null,
+//    gen: {fams, famById, famMeta, nOpts} | null}  // fresh-numbers generators (featured only)
 import {useEffect, useState} from 'react';
 import {EXAMS, EXAM_ORDER} from '../featured/catalog.js';
 
@@ -31,9 +32,10 @@ function fromExam(id) {
     subtitle: `${e.vendor} · ${e.code}`,
     category: CATEGORY[e.style] || 'Featured',
     blurb: BLURB[id] || '',
-    sections: Object.entries(e.domains).map(([key, d]) => ({key, name: d.n, short: d.s, weight: d.w})),
+    sections: Object.entries(e.domains).map(([key, d]) => ({key, name: d.n, short: d.s, weight: d.w, pace: d.pace})),
     subtopics: Object.entries(e.topics).map(([key, t]) => ({key, label: t.l})),
-    examMode: {scale: e.scale, pace: e.pace, composites: e.composites || null, note: e.note || e.scale.passNote || null}
+    examMode: {scale: e.scale, pace: e.pace, composites: e.composites || null, note: e.note || e.scale.passNote || null},
+    gen: {fams: e.fams, famById: e.famById, famMeta: e.famMeta, nOpts: e.nOpts || null}
   };
 }
 

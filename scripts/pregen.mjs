@@ -28,9 +28,9 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {EXAMS, EXAM_ORDER} from '../src/featured/catalog.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Minimal .env support: KEY=value lines, no overriding of variables that are already set.
@@ -60,14 +60,7 @@ const PER_TOPIC = Number(opt('per-topic', TOTAL ? 0 : 25));
 const HEADROOM = 1.15;
 const VARIANTS = Number(opt('variants', 2));
 
-/* ---------- exam catalog: reuse the browser sources as-is ---------- */
-function loadCatalog() {
-  const code = ['gens-net.js', 'gens-extra.js', 'exams.js'].map(f => fs.readFileSync(path.join(ROOT, 'legacy', 'src', f), 'utf8')).join('\n'); // TODO phase 2: import the ES-module catalog
-  const ctx = {Math, Date, Number, String, Array, Object, Set, Map, JSON};
-  ctx.shuffle = a => a;
-  return vm.runInNewContext(code + '\n;({EXAMS, EXAM_ORDER})', ctx);
-}
-const {EXAMS, EXAM_ORDER} = loadCatalog();
+/* ---------- exam catalog: the same ES module the app imports (src/featured/catalog.js) ---------- */
 const examIds = (() => {
   const v = opt('exam', 'all');
   const ids = v === 'all' ? [...EXAM_ORDER] : v.split(',').map(s => s.trim()).filter(Boolean);

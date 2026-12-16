@@ -4,6 +4,7 @@ import Home from './routes/Home.jsx';
 import Library from './routes/Library.jsx';
 import Topic from './routes/Topic.jsx';
 import Settings from './routes/Settings.jsx';
+import Study from './routes/Study.jsx';
 import NotFound, {RouteError} from './routes/NotFound.jsx';
 
 const router = createBrowserRouter([
@@ -14,6 +15,7 @@ const router = createBrowserRouter([
       {path: '/', element: <Home />},
       {path: '/library', element: <Library />},
       {path: '/topic/:id', element: <Topic />},
+      {path: '/topic/:id/study', element: <Study />},
       {path: '/settings', element: <Settings />},
       {path: '*', element: <NotFound />}
     ]

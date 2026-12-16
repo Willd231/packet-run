@@ -1,6 +1,7 @@
 import {Link, NavLink, Outlet, ScrollRestoration} from 'react-router';
 import Enso from './Enso.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
+import StreakBadge from './StreakBadge.jsx';
 
 const NAV = [
   {to: '/library', label: 'Library'},
@@ -17,6 +18,7 @@ export default function Layout() {
           <span className="wordmark">scoregood</span>
         </Link>
         <nav aria-label="Main">
+          <StreakBadge />
           {NAV.map(n => <NavLink key={n.to} to={n.to} className="navlink">{n.label}</NavLink>)}
           <ThemeToggle />
         </nav>
