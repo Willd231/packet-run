@@ -40,7 +40,7 @@ try {
     if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2');
   }
 } catch {}
-const QDIR = path.join(ROOT, 'questions');
+const QDIR = path.join(ROOT, 'public', 'questions');
 const STATE = path.join(ROOT, 'scripts', '.pregen-state.json');
 const PER_REQUEST = 5;          // questions per request: big enough to amortize the prompt, small enough to stay sharp
 const SKIP_TOPICS = new Set(['tr']); // AFOQT table reading is fully covered by its generator
@@ -62,7 +62,7 @@ const VARIANTS = Number(opt('variants', 2));
 
 /* ---------- exam catalog: reuse the browser sources as-is ---------- */
 function loadCatalog() {
-  const code = ['gens-net.js', 'gens-extra.js', 'exams.js'].map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
+  const code = ['gens-net.js', 'gens-extra.js', 'exams.js'].map(f => fs.readFileSync(path.join(ROOT, 'legacy', 'src', f), 'utf8')).join('\n'); // TODO phase 2: import the ES-module catalog
   const ctx = {Math, Date, Number, String, Array, Object, Set, Map, JSON};
   ctx.shuffle = a => a;
   return vm.runInNewContext(code + '\n;({EXAMS, EXAM_ORDER})', ctx);

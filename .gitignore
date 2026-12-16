@@ -3,3 +3,5 @@ scripts/.pregen-state.json
 scripts/.pregen-results-*.jsonl
 questions/*.tmp
 .env
+dist/
+public/questions-manifest.json
