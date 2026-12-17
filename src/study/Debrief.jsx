@@ -23,12 +23,9 @@ export default function Debrief({topic, x, onNewRound}) {
   }).filter(m => m.d !== 0);
   const focus = weakSubtopics(topic, x, 2).map(t => t.label);
 
-  const head = ok >= 9 ? 'A clear round.' : ok >= 7 ? 'A steady round.' : ok >= 5 ? 'Getting there.' : 'A hard one. This is where the learning is.';
-
   return (
     <article className="debrief">
-      <span className="eyebrow">Round {x.round.no}</span>
-      <h1>{head}</h1>
+      <h1>Round {x.round.no}</h1>
       <p className="big"><b>{ok}</b> of {ROUND} correct</p>
 
       <dl className="stats">
@@ -43,7 +40,7 @@ export default function Debrief({topic, x, onNewRound}) {
       </dl>
 
       <section className="panel">
-        <h2>Movement</h2>
+        <h2>Mastery</h2>
         {moves.length ? (
           <ul className="moves">
             {moves.map(({s, a, b, d}) => (
@@ -51,16 +48,14 @@ export default function Debrief({topic, x, onNewRound}) {
             ))}
           </ul>
         ) : (
-          <p className="subtle small">No mastery moved this round. It grows in Reflect mode when you're right, sure, and your reasoning holds up.</p>
+          <p className="subtle small">No change this round.</p>
         )}
       </section>
 
-      <p className="subtle">
-        Next round leans on {focus.join(' and ')}. Anything you missed or guessed comes back as a rematch with new details.
-      </p>
+      {focus.length > 0 && <p className="subtle">Weakest: {focus.join(', ')}.</p>}
       <div className="actions">
         <button type="button" className="btn btn-primary" onClick={onNewRound} autoFocus>Start round {x.round.no + 1}</button>
-        <Link to={`/topic/${topic.id}`} className="btn btn-ghost">Back to {topic.title}</Link>
+        <Link to={`/topic/${topic.id}`} className="quiet-link">Back to {topic.title}</Link>
       </div>
     </article>
   );

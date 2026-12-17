@@ -21,26 +21,25 @@ export default function Library() {
     const needle = q.trim().toLowerCase();
     return FEATURED.filter(t =>
       (cat === 'All' || t.category === cat) &&
-      (!needle || [t.title, t.subtitle, t.blurb, ...t.sections.map(s => s.name)].join(' ').toLowerCase().includes(needle)));
+      (!needle || [t.title, t.subtitle, ...t.sections.map(s => s.name)].join(' ').toLowerCase().includes(needle)));
   }, [q, cat]);
 
   return (
     <>
       <header className="page-head">
         <h1>Library</h1>
-        <p className="lede">Featured exams today. Topics shared by other people will appear here too.</p>
       </header>
 
       <div className="filters">
-        <label className="search">
-          <span className="sr-only">Search topics</span>
-          <input type="search" placeholder="Search topics" value={q} onChange={e => update('q', e.target.value, '')} />
-        </label>
-        <div className="chips" role="group" aria-label="Category">
+        <div className="tabs" role="group" aria-label="Category">
           {CATEGORIES.map(c => (
-            <button key={c} type="button" className="chip" aria-pressed={cat === c} onClick={() => update('c', c, 'All')}>{c}</button>
+            <button key={c} type="button" className="tab" aria-pressed={cat === c} onClick={() => update('c', c, 'All')}>{c}</button>
           ))}
         </div>
+        <label className="search">
+          <span className="sr-only">Search topics</span>
+          <input type="search" placeholder="Search" value={q} onChange={e => update('q', e.target.value, '')} />
+        </label>
       </div>
 
       {shown.length ? (
@@ -48,7 +47,7 @@ export default function Library() {
           {shown.map(t => <TopicCard key={t.id} topic={t} count={manifest ? manifest[t.id]?.count ?? 0 : undefined} />)}
         </div>
       ) : (
-        <p className="empty">Nothing matches “{q}”. Try a broader word.</p>
+        <p className="subtle">No topics match “{q}”.</p>
       )}
     </>
   );

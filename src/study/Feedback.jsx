@@ -4,17 +4,16 @@ import {Stem, LETTERS} from './QuestionView.jsx';
 import {answers, masteryNote} from '../engine/session.js';
 
 const CHECKS = [
-  {score: 3, label: 'Nailed it', hint: 'Same mechanism as the explanation'},
-  {score: 2, label: 'Partly', hint: 'Right idea, a gap or two'},
-  {score: 1, label: 'Guessed', hint: 'Right answer, shaky reason', onlyIfRight: true},
-  {score: 0, label: 'Had it wrong', hint: 'Different mechanism', onlyIfWrong: true}
+  {score: 3, label: 'Got it'},
+  {score: 2, label: 'Partly'},
+  {score: 1, label: 'Guessed', onlyIfRight: true},
+  {score: 0, label: 'Had it wrong', onlyIfWrong: true}
 ];
-const CHECK_LABEL = ['Had it wrong', 'Guessed', 'Partly', 'Nailed it'];
+const CHECK_LABEL = ['Had it wrong', 'Guessed', 'Partly', 'Got it'];
 
 export default function Feedback({topic, q, c, isLast, onCheck, onNext}) {
   const right = answers(q).map(a => c.order.indexOf(a)).sort((a, b) => a - b);
   const rightLetters = right.map(p => LETTERS[p]).join(' and ');
-  const plural = right.length > 1;
   const note = masteryNote(c, q, topic);
   const timed = c.mode === 'timed', compact = timed && c.ok;
   const others = c.order.map((orig, pos) => ({orig, pos})).filter(({orig}) => !answers(q).includes(orig) && q.w?.[orig]);
@@ -29,8 +28,8 @@ export default function Feedback({topic, q, c, isLast, onCheck, onNext}) {
     return () => clearTimeout(t);
   }, [auto]);
 
-  const verdict = c.ok ? (timed ? `Correct, in ${c.secs}s` : 'Correct')
-    : `${c.timedOut ? "Time's up." : 'Not quite.'} ${plural ? 'They are' : "It's"} ${rightLetters}.`;
+  const verdict = c.ok ? (timed ? `Correct (${c.secs}s)` : 'Correct')
+    : `${c.timedOut ? 'Out of time.' : 'Incorrect.'} The answer is ${rightLetters}.`;
 
   return (
     <article className="qcard done" onPointerDown={() => setAuto(false)} onKeyDown={() => setAuto(false)}>
@@ -55,21 +54,21 @@ export default function Feedback({topic, q, c, isLast, onCheck, onNext}) {
 
       {compact ? (
         <details className="explain">
-          <summary>Why {rightLetters} {plural ? 'are' : 'is'} right</summary>
+          <summary>Explanation</summary>
           <p><Rich text={q.e} /></p>
         </details>
       ) : (
         <>
-          {c.why && <blockquote className="yours"><span className="eyebrow">Your reasoning</span>{c.why}</blockquote>}
+          {c.why && <blockquote className="yours"><span className="label">You wrote</span>{c.why}</blockquote>}
 
           <section className="explain">
-            <h3>Why {rightLetters} {plural ? 'are' : 'is'} right</h3>
+            <h3>Explanation</h3>
             <p><Rich text={q.e} /></p>
           </section>
 
           {others.length > 0 && (
             <section className="explain">
-              <h3>Why the others don't fit</h3>
+              <h3>Other choices</h3>
               <ul className="others">
                 {others.map(({orig, pos}) => (
                   <li key={orig} className={c.sel.includes(pos) ? 'picked' : ''}>
@@ -82,19 +81,15 @@ export default function Feedback({topic, q, c, isLast, onCheck, onNext}) {
 
           {c.mode === 'deep' && c.why && !c.check && (
             <section className="selfcheck" aria-labelledby="sc-h">
-              <h3 id="sc-h">How close was your reasoning?</h3>
-              <p className="subtle small">Compare what you wrote with the explanation. Be honest; it only helps you.</p>
+              <h3 id="sc-h">Did your reasoning match the explanation?</h3>
               <div className="actions">
                 {CHECKS.filter(o => !(o.onlyIfRight && !c.ok) && !(o.onlyIfWrong && c.ok)).map(o => (
-                  <button key={o.score} type="button" className="btn btn-ghost check-btn" onClick={() => onCheck(o.score)}>
-                    {o.label}<span>{o.hint}</span>
-                  </button>
+                  <button key={o.score} type="button" className="btn" onClick={() => onCheck(o.score)}>{o.label}</button>
                 ))}
               </div>
             </section>
           )}
-          {c.check && <p className="subtle small">You rated your reasoning: {CHECK_LABEL[c.check.score]}.</p>}
-          {c.mode === 'deep' && !c.why && <p className="subtle small">You skipped the why. Writing it out is what makes this stick on questions you haven't seen.</p>}
+          {c.check && <p className="subtle small">Your rating: {CHECK_LABEL[c.check.score]}.</p>}
         </>
       )}
 
@@ -102,7 +97,7 @@ export default function Feedback({topic, q, c, isLast, onCheck, onNext}) {
         <button type="button" className="btn btn-primary" onClick={onNext}>
           {isLast ? 'Round summary' : 'Next question'}
         </button>
-        <span className="hint">{auto ? 'Moving on…' : 'Enter'}</span>
+        {auto && <span className="hint">Next question in a moment</span>}
       </div>
     </article>
   );

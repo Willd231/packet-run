@@ -9,7 +9,6 @@ import QuestionView from '../study/QuestionView.jsx';
 import Feedback from '../study/Feedback.jsx';
 import Debrief from '../study/Debrief.jsx';
 import NotFound from './NotFound.jsx';
-import Enso from '../components/Enso.jsx';
 
 export default function Study() {
   const {id} = useParams();
@@ -26,16 +25,15 @@ export default function Study() {
     return () => { live = false; };
   }, [id, topic, attempt]);
 
-  if (!topic) return <NotFound what="topic" />;
+  if (!topic) return <NotFound />;
   if (error) return (
     <section className="still">
-      <Enso size={56} />
       <h1>Couldn't load the questions</h1>
-      <p className="subtle">Check your connection, then try again.</p>
-      <button type="button" className="btn btn-ghost" onClick={() => setAttempt(a => a + 1)}>Try again</button>
+      <p className="subtle">Check your connection.</p>
+      <button type="button" className="btn" onClick={() => setAttempt(a => a + 1)}>Try again</button>
     </section>
   );
-  if (!bank) return <p className="loading" role="status"><Enso size={28} className="spin" /> Gathering questions…</p>;
+  if (!bank) return <p className="loading" role="status">Loading…</p>;
   return <Session key={id} topic={topic} bank={bank} />;
 }
 
@@ -135,9 +133,9 @@ function Session({topic, bank}) {
             return <i key={i} className={it ? (it.ok ? 'ok' : 'miss') : i === qNo - 1 ? 'now' : ''} />;
           })}
         </span>}
-        <div className="seg" role="group" aria-label="Mode">
-          <button type="button" aria-pressed={mode === 'deep'} onClick={() => setMode('deep')} title="Untimed. Explain your reasoning; this is where mastery grows.">Reflect</button>
-          <button type="button" aria-pressed={mode === 'timed'} onClick={() => setMode('timed')} title="Real exam pace. Builds speed; misses still count.">Timed</button>
+        <div className="tabs" role="group" aria-label="Mode">
+          <button type="button" className="tab" aria-pressed={mode === 'deep'} onClick={() => setMode('deep')}>Reflect</button>
+          <button type="button" className="tab" aria-pressed={mode === 'timed'} onClick={() => setMode('timed')}>Timed</button>
         </div>
       </header>
 
@@ -145,10 +143,8 @@ function Session({topic, bank}) {
         <Debrief topic={topic} x={x} onNewRound={nextRound} />
       ) : !q ? (
         <section className="still">
-          <Enso size={56} />
-          <h1>No questions here yet</h1>
-          <p className="subtle">{topic.title} doesn't have a question bank yet. Check back soon.</p>
-          <Link to="/library" className="btn btn-ghost">Back to the library</Link>
+          <h1>No questions yet</h1>
+          <Link to="/library" className="quiet-link">Back to the library</Link>
         </section>
       ) : c.done ? (
         <Feedback key={`${c.id}-${c.at}`} topic={topic} q={q} c={c} isLast={x.round.items.length >= ROUND} onCheck={check} onNext={next} />

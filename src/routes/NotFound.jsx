@@ -1,13 +1,10 @@
 import {Link, isRouteErrorResponse, useRouteError} from 'react-router';
-import Enso from '../components/Enso.jsx';
 
-export default function NotFound({what = 'page'}) {
+export default function NotFound() {
   return (
     <section className="still">
-      <Enso size={64} />
-      <h1>Nothing here</h1>
-      <p className="subtle">That {what} doesn't exist, or it has moved.</p>
-      <Link to="/" className="btn btn-ghost">Back home</Link>
+      <h1>Page not found</h1>
+      <Link to="/" className="quiet-link">Go to the home page</Link>
     </section>
   );
 }
@@ -19,10 +16,9 @@ export function RouteError() {
   console.error(err);
   return (
     <section className="still">
-      <Enso size={64} />
-      <h1>Something slipped</h1>
-      <p className="subtle">An unexpected error stopped this page. Reloading usually helps.</p>
-      <Link to="/" className="btn btn-ghost">Back home</Link>
+      <h1>Something went wrong</h1>
+      <p className="subtle">Reload the page to try again.</p>
+      <Link to="/" className="quiet-link">Go to the home page</Link>
     </section>
   );
 }

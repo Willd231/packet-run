@@ -1,17 +1,20 @@
 import {useRef, useState} from 'react';
+import {Link} from 'react-router';
 import {useTheme} from '../lib/theme.js';
+import {setGuest, signOut, useAuth} from '../lib/auth.js';
 import {getState, replaceAll, update, useStore} from '../engine/store.js';
 import {chime} from '../engine/sound.js';
 import {dayKey} from '../engine/streak.js';
 
 const THEMES = [
-  {value: 'system', label: 'Follow my system', hint: 'Paper by day, stone by night'},
-  {value: 'paper', label: 'Paper', hint: 'Warm washi and sumi ink'},
-  {value: 'stone', label: 'Stone', hint: 'Dark slate and sand'}
+  {value: 'system', label: 'System'},
+  {value: 'paper', label: 'Light'},
+  {value: 'stone', label: 'Dark'}
 ];
 
 export default function Settings() {
   const {pref, setPref} = useTheme();
+  const auth = useAuth();
   const sound = useStore(s => s.g.sound);
   const file = useRef(null);
   const [msg, setMsg] = useState('');
@@ -32,7 +35,7 @@ export default function Settings() {
       const raw = JSON.parse(await f.text());
       if (raw?.v !== 1 || typeof raw.t !== 'object') throw new Error('shape');
       setMsg(replaceAll(raw) ? 'Progress restored.' : "Couldn't save that file in this browser.");
-    } catch { setMsg("That file isn't a scoregood progress backup."); }
+    } catch { setMsg("That file isn't a scoregood backup."); }
   };
 
   return (
@@ -41,44 +44,50 @@ export default function Settings() {
         <h1>Settings</h1>
       </header>
 
+      <section className="panel" aria-labelledby="acct-h">
+        <h2 id="acct-h">Account</h2>
+        {auth.user ? (
+          <>
+            <div className="who">
+              {auth.user.picture && <img src={auth.user.picture} alt="" referrerPolicy="no-referrer" width="36" height="36" />}
+              <div><strong>{auth.user.name || auth.user.email}</strong><span className="subtle small">{auth.user.email}</span></div>
+            </div>
+            <p className="subtle small">Progress is still saved in this browser. Syncing it to your account is the next update.</p>
+            <div><button type="button" className="btn" onClick={signOut}>Sign out</button></div>
+          </>
+        ) : (
+          <>
+            <p className="subtle">Not signed in. Progress is saved in this browser.</p>
+            {auth.enabled && <div><Link to="/signin" className="btn" onClick={() => setGuest(false)}>Sign in</Link></div>}
+          </>
+        )}
+      </section>
+
       <section className="panel" aria-labelledby="look-h">
-        <h2 id="look-h">Appearance</h2>
-        <fieldset className="choices">
-          <legend className="sr-only">Theme</legend>
+        <h2 id="look-h">Theme</h2>
+        <div className="tabs" role="group" aria-label="Theme">
           {THEMES.map(t => (
-            <label key={t.value} className="choice">
-              <input type="radio" name="theme" value={t.value} checked={pref === t.value} onChange={() => setPref(t.value)} />
-              <span><strong>{t.label}</strong><span className="subtle small">{t.hint}</span></span>
-            </label>
+            <button key={t.value} type="button" className="tab" aria-pressed={pref === t.value} onClick={() => setPref(t.value)}>{t.label}</button>
           ))}
-        </fieldset>
+        </div>
       </section>
 
       <section className="panel" aria-labelledby="sound-h">
         <h2 id="sound-h">Sound</h2>
-        <label className="choice">
+        <label className="check">
           <input type="checkbox" checked={sound} onChange={e => setSound(e.target.checked)} />
-          <span><strong>Soft chimes</strong><span className="subtle small">A quiet bowl tone when you answer. Off by default.</span></span>
+          Play a tone after each answer
         </label>
       </section>
 
       <section className="panel" aria-labelledby="data-h">
-        <h2 id="data-h">Your progress</h2>
-        <p className="subtle">Progress is saved in this browser for now. Accounts that sync across devices are coming. Until then, keep a backup.</p>
-        <div className="actions">
-          <button type="button" className="btn btn-ghost" onClick={download}>Download a backup</button>
-          <button type="button" className="btn btn-ghost" onClick={() => file.current.click()}>Restore from a backup</button>
+        <h2 id="data-h">Backup</h2>
+        <div className="row-actions">
+          <button type="button" className="linkbtn" onClick={download}>Download progress</button>
+          <button type="button" className="linkbtn" onClick={() => file.current.click()}>Restore from file</button>
           <input ref={file} type="file" accept="application/json,.json" hidden onChange={restore} />
         </div>
         {msg && <p className="small" role="status">{msg}</p>}
-      </section>
-
-      <section className="panel" aria-labelledby="ai-h">
-        <h2 id="ai-h">AI helper</h2>
-        <p className="subtle">
-          Coming soon: connect your own Anthropic, OpenAI or Gemini key to get explanations, reasoning grades,
-          generated questions and a study coach. Your key will stay in this browser and never touch our server.
-        </p>
       </section>
     </>
   );

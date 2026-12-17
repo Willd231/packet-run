@@ -47,21 +47,17 @@ export default function QuestionView({q, c, onPick, onAnswer, onTimeUp, onResume
       </div>
 
       {timed ? (
-        <p className="hint">{multi ? 'Pick two. ' : 'Pick one. '}It locks in as soon as you choose.</p>
+        <p className="hint">Your answer locks in when you pick.</p>
       ) : (
         <div className="why">
-          <label htmlFor="why">Why? <span className="subtle">Explain it the way you'd teach a friend.</span></label>
-          <textarea id="why" rows={3} value={why} onChange={e => setWhy(e.target.value)} onKeyDown={keyDown}
-            placeholder="The clue in the question, and the rule it points to…" />
+          <label htmlFor="why">Why?</label>
+          <textarea id="why" rows={3} value={why} onChange={e => setWhy(e.target.value)} onKeyDown={keyDown} />
           <div className="actions">
             <button type="button" className="btn btn-primary" disabled={!ready} onClick={() => onAnswer('sure', why)}>I'm sure</button>
-            <button type="button" className="btn btn-ghost" disabled={!ready} onClick={() => onAnswer('unsure', why)}>Not sure</button>
-            <button type="button" className="btn btn-quiet" disabled={!ready} onClick={() => onAnswer('unsure', '')}>Skip the why</button>
+            <button type="button" className="linkbtn" disabled={!ready} onClick={() => onAnswer('unsure', why)}>Not sure</button>
+            <button type="button" className="linkbtn" disabled={!ready} onClick={() => onAnswer('unsure', '')}>Skip</button>
           </div>
-          <p className="hint">
-            Mastery grows when you're right, you're sure, and your reasoning holds up. A confident miss costs more than an honest "not sure".
-            <span className="keys"> Keys: 1–{q.o.length} to choose, Ctrl+Enter for sure.</span>
-          </p>
+          <p className="hint keys">1–{q.o.length} to choose · Ctrl+Enter for I'm sure</p>
         </div>
       )}
     </article>
