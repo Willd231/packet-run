@@ -78,7 +78,13 @@ function Session({topic, bank}) {
   const answer = (conf, why) => act(s => submit(s, deck, id, {conf, why}));
   const timeUp = () => act(s => submit(s, deck, id, {timedOut: true}));
   const resume = away => update(s => { const c = s.t[id].current; if (!c || c.done) return false; c.started += away; });
-  const check = score => update(s => checkReasoning(deck, s.t[id], score, 'self'));
+  // `at` pins an AI grade to the question it was asked about: if you moved on while it was
+  // grading, the late answer is dropped instead of landing on the next question.
+  const check = (score, source = 'self', note = '', at) => update(s => {
+    const y = s.t[id];
+    if (at != null && y.current?.at !== at) return false;
+    return checkReasoning(deck, y, score, source, note);
+  });
   const next = () => update(s => advance(topic, deck, s.t[id], s.g.mode));
   const nextRound = () => update(s => newRound(topic, deck, s.t[id], s.g.mode));
   const setMode = m => update(s => {

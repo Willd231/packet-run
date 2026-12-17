@@ -4,16 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>scoregood</title>
-  <meta name="description" content="A calm place to study. Practice featured exams, make your own topics, and bring your own AI helper.">
+  <meta name="description" content="Practice questions for IT certifications and military aptitude tests.">
   <link rel="icon" href="/enso.svg" type="image/svg+xml">
-  <!-- Set the theme before first paint so there's no flash of the wrong one. Mirrors src/lib/theme.js. -->
-  <script>
-    try {
-      var p = localStorage.getItem('sg-theme') || 'system';
-      var t = p === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'stone' : 'paper') : p;
-      document.documentElement.dataset.theme = t === 'stone' ? 'stone' : 'paper';
-    } catch (e) { document.documentElement.dataset.theme = 'paper'; }
-  </script>
+  <script src="/theme.js"></script>
 </head>
 <body>
   <div id="root"></div>

@@ -2,10 +2,16 @@
 
 ## Google sign-in
 
-Signing in gives each Google account its own private progress, synced across devices. Claude features
-(reasoning grades, coaching, follow-ups) spend your Anthropic credit, so they're limited to the emails in
-`ALLOWED_EMAILS`. Anyone else can still sign in and practice with their own synced progress.
-Signed out, the site works as before, with progress kept in that browser only.
+Anyone with a Google account can sign in, or continue without an account. For now progress is kept in the
+browser either way; syncing it to the signed-in account comes with the Neon database (phase 3).
+
+## AI helper (bring your own key)
+
+There is no server-side AI key. Each user pastes their own key under **Settings → AI helper** (Anthropic,
+OpenAI, Google Gemini, or any OpenAI-compatible server). The key is stored in their browser only and sent
+straight to that provider; the scoregood server never receives it. A strict Content-Security-Policy in
+`vercel.json` limits which scripts can run on the page, since a key in the browser is only as safe as the
+page's scripts. Test the CSP locally with `npm run build && npm run preview`, which serves the same headers.
 
 ### 1. Create a Google OAuth client (about 5 minutes)
 
@@ -35,10 +41,8 @@ works but progress stays in the browser.
 |---|---|
 | `GOOGLE_CLIENT_ID` | the client ID from step 1 |
 | `SESSION_SECRET` | a long random string. Generate one: `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"` |
-| `ALLOWED_EMAILS` | Gmail addresses allowed to use Claude, comma-separated |
-| `ANTHROPIC_API_KEY` | already set if Claude grading works today |
-
-Then redeploy (**Deployments → ⋯ → Redeploy**). Once sign-in is on, `ACCESS_CODE` is no longer used.
+Then redeploy (**Deployments → ⋯ → Redeploy**). `ANTHROPIC_API_KEY`, `ALLOWED_EMAILS` and `ACCESS_CODE` are
+no longer used and can be deleted.
 
 ### How it's secured
 
@@ -50,7 +54,6 @@ Then redeploy (**Deployments → ⋯ → Redeploy**). Once sign-in is on, `ACCES
 - Progress is stored under the Google account ID, so one account can never read or write another's.
 - Each account's progress is cached in the browser under its own key. Signing out deletes that copy, so the
   next person on a shared computer doesn't see it.
-- Removing an email from `ALLOWED_EMAILS` takes effect on the next request; it's checked every time.
 
 Preview deployments get their own URLs, which aren't in the authorized origins, so sign-in only works on
 the production URL and localhost unless you add the preview URL in Google Cloud.

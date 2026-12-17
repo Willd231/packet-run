@@ -5,6 +5,7 @@ import {setGuest, signOut, useAuth} from '../lib/auth.js';
 import {getState, replaceAll, update, useStore} from '../engine/store.js';
 import {chime} from '../engine/sound.js';
 import {dayKey} from '../engine/streak.js';
+import AiSettings from '../ai/AiSettings.jsx';
 
 const THEMES = [
   {value: 'system', label: 'System'},
@@ -61,6 +62,11 @@ export default function Settings() {
             {auth.enabled && <div><Link to="/signin" className="btn" onClick={() => setGuest(false)}>Sign in</Link></div>}
           </>
         )}
+      </section>
+
+      <section className="panel" aria-labelledby="ai-h">
+        <h2 id="ai-h">AI helper</h2>
+        <AiSettings />
       </section>
 
       <section className="panel" aria-labelledby="look-h">

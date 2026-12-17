@@ -12,8 +12,8 @@
 // Environment variables
 //   GOOGLE_CLIENT_ID   OAuth 2.0 Web client ID from Google Cloud Console. Turns sign-in on.
 //   SESSION_SECRET     at least 32 random characters. Signs session cookies; changing it signs everyone out.
-//   ALLOWED_EMAILS     comma-separated Gmail addresses allowed to use Claude features (they spend your
-//                      API credit). Anyone can sign in to sync their own progress.
+//   ALLOWED_EMAILS     no longer used: AI features run on each user's own key, in their browser.
+//                      Anyone can sign in.
 
 const crypto = require('crypto');
 

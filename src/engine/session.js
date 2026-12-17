@@ -190,11 +190,12 @@ export const canEarn = c => !!c && c.done && c.mode === 'deep' && c.ok && c.conf
 
 // Score the reasoning 0–3, by the learner (source 'self') or, from phase 4, by AI (source 'ai').
 //   3 nailed it · 2 partly · 1 guessed / vague · 0 had it wrong
-export function checkReasoning(deck, x, score, source = 'self') {
+// source 'ai' earns at twice the self-check rate; `note` is the grader's feedback, kept for display.
+export function checkReasoning(deck, x, score, source = 'self', note = '') {
   const c = x.current, q = questionOf(deck, c);
   if (!c || !c.done || !q || c.check || c.mode !== 'deep' || !c.why) return false;
   score = clamp(Math.round(score), 0, 3);
-  c.check = {score, source};
+  c.check = note ? {score, source, note: String(note).slice(0, 600)} : {score, source};
   eachItem(x, c.at, it => { it.check = score; });
   if (canEarn(c) && score >= 2) {
     c.mdelta = move(x, q, 1, RATES[source] || RATES.self);

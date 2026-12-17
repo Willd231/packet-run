@@ -59,8 +59,9 @@ test('an AI grade earns at twice the self-check rate', () => {
   choose(deck, x, true);
   submit(s, deck, 'linux', {conf: 'sure', why: 'x'});
   const q = questionOf(deck, x.current);
-  checkReasoning(deck, x, 3, 'ai');
+  checkReasoning(deck, x, 3, 'ai', 'You named the mechanism.');
   assert.ok(Math.abs(x.top[q.t].m - .25) < 1e-9);
+  assert.deepEqual(x.current.check, {score: 3, source: 'ai', note: 'You named the mechanism.'}, 'the grader feedback is kept for display');
 });
 
 test('a confident miss costs more than an unsure one, and queues a rematch', () => {
